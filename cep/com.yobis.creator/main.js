@@ -13,8 +13,8 @@ function bind(id, event, handler) {
 }
 
 // 每次改动脚本都更新时间，便于确认面板是否真的加载了新代码
-var BUILD = "2026-12-03 14:03";
-var PLUGIN_VERSION = "2.7.3";
+var BUILD = "2026-12-03 17:10";
+var PLUGIN_VERSION = "2.7.4";
 var SESSION_ID = createSessionId();
 var lastCleanup = null;
 var currentXhr = null;
@@ -2829,15 +2829,28 @@ function cdpCommands(wsUrl, commands, timeoutMs, done) {
 }
 
 // 用 CDP 一次把多张本地图片塞进豆包输入框：服务端只会塞第一张，这里绕开它。
-function cdpSetFiles(wsUrl, files, done, selector) {
+function cdpSetFiles(wsUrl, files, done, selector, attempt) {
   var sel = selector || 'input[type="file"]';
+  var tries = Number(attempt || 0);
   // 静态命令 + @root/@prev 宏：这样同一条流程既能走 Node，也能走 PowerShell 桥接。
   cdpCommands(wsUrl, [
     { method: "DOM.getDocument", params: { depth: 0 } },
     { method: "DOM.querySelector", params: { nodeId: "@root", selector: sel } },
     { method: "DOM.setFileInputFiles", params: { nodeId: "@prev", files: files } }
   ], 30000, function (err, results) {
-    if (err) { done(err); return; }
+    if (err) {
+      // 千问/Gemini 的上传框是 React/Angular 动态插入的：querySelector 拿到 nodeId 后，
+      // 页面可能在 setFileInputFiles 执行前把 input 替换掉，CDP 报
+      // "Could not find node with given id"。重新查询一次即可拿到新 nodeId。
+      if (tries < 3 && /Could not find node with given id/i.test(String(err.message))) {
+        window.setTimeout(function () {
+          cdpSetFiles(wsUrl, files, done, selector, tries + 1);
+        }, 300);
+        return;
+      }
+      done(err);
+      return;
+    }
     var nodeId = results[1] && results[1].nodeId ? results[1].nodeId : 0;
     if (!nodeId) {
       done(new Error("页面里找不到图片上传输入框，请确认页面已登录并点开上传入口后重试"));
@@ -3113,15 +3126,17 @@ function geminiSubmitScript(expectFiles, timeoutMs) {
     "const read=()=>(ed.value!==undefined?ed.value:ed.innerText||'').trim();" +
     "const typed=read();" +
     "if(!typed)return {ok:false,error:'提示词没能写进 Gemini 输入框'};" +
-    "const before=new Set(Array.prototype.slice.call(document.images).map(i=>i.src));" +
+    "const srcOf=i=>i.currentSrc||i.src||'';" +
+    "const before=new Set(Array.prototype.slice.call(document.images).map(srcOf));" +
     "const isSend=b=>{const a=(b.getAttribute('aria-label')||'')+' '+(b.getAttribute('data-testid')||'')+' '+(b.getAttribute('jslog')||'');return /send|发送|submit/i.test(a);};" +
     "const pick=()=>Array.prototype.slice.call(document.querySelectorAll('button')).filter(x=>!x.disabled&&isSend(x)).pop()||null;" +
     "let s=pick();if(s)s.click();else{ed.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));}" +
     "let submitted=false;for(let i=0;i<14;i++){await sleep(600);if(read()!==typed){submitted=true;break;}if(!s){const b2=pick();if(b2){s=b2;b2.click();}}}" +
     "if(!submitted)return {ok:false,error:'提示词没有发出去：请确认 Gemini 输入框已清空'};" +
-    "const isResult=i=>{if(!i.src||before.has(i.src))return false;if(!/^https?:/i.test(i.src))return false;if(/gstatic|googleusercontent\\.com\\/.*(logo|icon)|avatar/i.test(i.src))return false;if(i.naturalWidth<256||i.naturalHeight<256)return false;if(i.closest('[class*=\"loading\"],[class*=\"skeleton\"],[class*=\"thinking\"]'))return false;return true;};" +
+    "const isResult=i=>{const src=srcOf(i);if(!src||before.has(src))return false;if(!/^(https?:|blob:|data:image\\/)/i.test(src))return false;if(/gstatic|googleusercontent\\.com\\/.*(logo|icon)|avatar/i.test(src))return false;if(/preview-image|small-preview-image/i.test(i.className||''))return false;if(/所上传图片|预览图|lightbox/i.test(i.alt||''))return false;if(i.naturalWidth<256||i.naturalHeight<256)return false;if(/skeleton|placeholder|loading/i.test((i.className||'')+' '+((i.parentElement&&i.parentElement.className)||'')))return false;return true;};" +
+    "const toData=i=>{const src=srcOf(i);if(/^data:image\\//i.test(src))return src;const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const x=c.getContext('2d');x.drawImage(i,0,0);return c.toDataURL('image/jpeg',0.95);};" +
     "const end=Date.now()+T;let thinking=false;" +
-    "while(Date.now()<end){await sleep(1500);if(/generating|thinking|creating|生成中/.test(txt()))thinking=true;const imgs=Array.prototype.slice.call(document.images).filter(isResult);if(imgs.length)return {ok:true,images:imgs.map(i=>i.src).slice(-6)};if(/couldn't|can't|error|无法生成|内容不合规/.test(txt()))return {ok:false,error:'Gemini 拒绝了这次生成'};}" +
+    "while(Date.now()<end){await sleep(1500);if(/generating|thinking|creating|生成中/.test(txt()))thinking=true;const imgs=Array.prototype.slice.call(document.images).filter(isResult);if(imgs.length){const out=[];for(const im of imgs.slice(-6)){try{out.push(await toData(im));}catch(e){}}if(out.length)return {ok:true,images:out};}if(/couldn't|can't|error|无法生成|内容不合规/.test(txt()))return {ok:false,error:'Gemini 拒绝了这次生成'};}" +
     "return {ok:false,error:'等待出图超时'+(thinking?'（页面仍在生成，可稍后重试）':'（没有检测到生成动作）')};" +
   "})()";
 }
@@ -3397,15 +3412,18 @@ function cdpEvaluate(wsUrl, expression, timeoutMs, done) {
 // 只取页面里最后一张「结果图」：规则与服务注入豆包页面的抓图脚本一致，
 // 但不做「生成前的图片快照」比对，因为这里要抓的是已经生成完的图。
 function lastWebImageScript() {
-  return "(function(){" +
+  return "(async function(){" +
+    "var srcOf=function(i){return i.currentSrc||i.src||'';};" +
     "var imgs=Array.prototype.slice.call(document.images).filter(function(i){" +
-    "return i.src && /byteimg|rc_gen_image|oaiusercontent/i.test(i.src) && " +
-    "i.naturalWidth>=640 && i.naturalHeight>=640 && " +
-    "!i.closest('[class*=\"loading\"],[class*=\"skeleton\"],[class*=\"thinking\"]');" +
+    "var s=srcOf(i);if(!s)return false;" +
+    "var base=/byteimg|rc_gen_image|oaiusercontent/i.test(s);" +
+    "var gem=/^blob:/i.test(s)&&(/AI 生成/i.test(i.alt||'')||/image animate/i.test(i.className||''));" +
+    "return (base||gem)&&i.naturalWidth>=640&&i.naturalHeight>=640&&!/lightbox/i.test(i.alt||'');" +
     "});" +
     "if(!imgs.length) return {ok:false,error:'页面里没有找到已生成的图片'};" +
-    "var i=imgs[imgs.length-1];" +
-    "return {ok:true,src:i.src,width:i.naturalWidth,height:i.naturalHeight,count:imgs.length,title:document.title};" +
+    "var i=imgs[imgs.length-1],src=srcOf(i);" +
+    "if(/^blob:/i.test(src)){var c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;var x=c.getContext('2d');x.drawImage(i,0,0);src=c.toDataURL('image/jpeg',0.95);}" +
+    "return {ok:true,src:src,width:i.naturalWidth,height:i.naturalHeight,count:imgs.length,title:document.title};" +
     "})()";
 }
 
@@ -3430,6 +3448,11 @@ function grabLastFromPages(pages, index, lastError, done) {
 }
 
 function downloadImageBase64(url, hops, done) {
+  // Gemini 的结果图是页面内 blob:，已在 geminiSubmitScript 里转成 dataURL；
+  // 面板进程无法直接访问 blob:，这里必须原生支持 dataURL，否则会走到 http.get 失败。
+  var dataMatch = /^data:image\/[a-z0-9.+-]+;base64,([A-Za-z0-9+/=\s]+)$/i.exec(url);
+  if (dataMatch) { done(null, dataMatch[1].replace(/\s+/g, "")); return; }
+  if (/^blob:/i.test(url)) { done(new Error("生成图是浏览器 blob 地址，需在页面内转换后才能下载")); return; }
   if (hops > 3) { done(new Error("图片下载重定向次数过多")); return; }
   if (!hasNode && bridgeAvailable()) {
     var outFile = TEMP_IMAGE_DIR + "/webimg-" + (++BRIDGE_SEQ) + ".b64";

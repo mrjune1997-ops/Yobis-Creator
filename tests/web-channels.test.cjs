@@ -23,8 +23,8 @@ function check(name, cond, detail) {
 }
 
 console.log('== 1. 全局配置/版本号 ==');
-check('版本 2.7.3', /var PLUGIN_VERSION = "2\.7\.3"/.test(src));
-check('BUILD 已更新', /var BUILD = "2026-12-03 14:03"/.test(src));
+check('版本 2.7.4', /var PLUGIN_VERSION = "2\.7\.4"/.test(src));
+check('BUILD 已更新', /var BUILD = "2026-12-03 17:10"/.test(src));
 check('index.html 有 qwen_web option',
   /<option value="qwen_web">千问 网页版<\/option>/.test(fs.readFileSync(path.join(__dirname, '../cep/com.yobis.creator/index.html'), 'utf8')));
 check('index.html 有 gemini_web option',
@@ -77,6 +77,11 @@ check('Gemini 聚焦脚本优先 .ql-editor', /\.ql-editor/.test(gFocus));
 check('Gemini 脚本检测未登录', /Sign in|登录/.test(gSubmit));
 check('Gemini 发送按钮按 aria-label/testid 匹配', /aria-label/.test(gSubmit) && /data-testid/.test(gSubmit));
 check('Gemini 结果图域名过滤 gstatic', /gstatic/.test(gSubmit));
+check('Gemini 结果图允许 blob/data URL', /blob:\|data:image/.test(gSubmit));
+check('Gemini 结果图排除上传预览图', /preview-image/.test(gSubmit) && /所上传图片/.test(gSubmit));
+check('Gemini 结果图排除 lightbox 重复图', /lightbox/.test(gSubmit));
+check('Gemini 结果图用 canvas 转 dataURL', /toDataURL\('image\/jpeg'/.test(gSubmit));
+check('Gemini 不把 body 的 loading 类当占位图', !/closest\('\[class\*="loading"\]/.test(gSubmit));
 check('Gemini 结果图上限 6', /slice\(-6\)/.test(gSubmit));
 check('Gemini 上传入口脚本点击「上传和工具」', /上传和工具/.test(box4.file()));
 check('Gemini 上传入口用 image accept 选择器', box4.file().indexOf('input[accept*="image/"]') >= 0);
@@ -115,7 +120,10 @@ check('runWebGenerate 分派到 runWebChannelMulti', /WEB_CHANNELS\[provider\]/.
 check('保存的 provider 恢复排除网页版', /!isWebChannel\(savedProvider\)/.test(src));
 check('CDP 页面优先级含 qianwen.com', /qianwen\.com/.test(src));
 check('CDP 页面优先级含 gemini.google.com', /gemini\.google\.com/.test(src));
-check('cdpSetFiles 支持自定义选择器', /function cdpSetFiles\(wsUrl, files, done, selector\)/.test(src));
+check('cdpSetFiles 支持自定义选择器', /function cdpSetFiles\(wsUrl, files, done, selector, attempt\)/.test(src));
+check('cdpSetFiles 对失效 nodeId 自动重试', /Could not find node with given id/.test(src) && /tries < 3/.test(src));
+check('downloadImageBase64 支持 dataURL', /var dataMatch = \/\^data:image/.test(src));
+check('抓取最后一张图支持 Gemini blob', /AI 生成/.test(src) && /toDataURL\('image\/jpeg'/.test(src));
 check('通用引擎按 inputMode 分派输入', /cfg\.inputMode === "exec" && cfg\.inputScript/.test(src));
 check('通用引擎先准备上传入口再注入参考图', /cfg\.fileScript \? cfg\.fileScript\(\) : ""/.test(src));
 check('参考图逐张注入', /var one = \[files\[idx\+\+\]\]/.test(src));

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest Version="7.0" ExtensionBundleId="com.yobis.creator" ExtensionBundleVersion="2.7.3"
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.yobis.creator" ExtensionBundleVersion="2.7.4"
   ExtensionBundleName="YOBIS Creator">
   <ExtensionList>
-    <Extension Id="com.yobis.creator.panel" Version="2.7.3" />
+    <Extension Id="com.yobis.creator.panel" Version="2.7.4" />
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>
