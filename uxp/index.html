@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>YOBIS Creator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="panel">
+    <header class="header">
+      <div class="brand"><img class="brand-mark" src="icons/yobis-logo.png" alt="优彼斯 Logo"><div><h1>YOBIS Creator</h1><p>Photoshop · AI 图像工作台</p></div></div>
+      <span class="local-pill"><i></i> 本地接口</span>
+    </header>
+
+    <section class="card config-card">
+      <div class="section-heading"><div><span class="eyebrow">连接</span><h2>图片 API</h2></div><span class="step">01</span></div>
+      <label for="apiBase">Base URL</label>
+      <input id="apiBase" type="url" spellcheck="false" placeholder="http://127.0.0.1:8200/v1">
+      <label for="apiKey">API Key</label>
+      <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="手动填写你的服务 API Key">
+      <p class="hint">只调用标准 OpenAI-compatible 图片接口；不会读取或获取 ChatGPT 凭证。</p>
+    </section>
+
+    <section class="card">
+      <div class="section-heading"><div><span class="eyebrow">创作</span><h2>文生图</h2></div><span class="step">02</span></div>
+      <label for="prompt">画面描述</label>
+      <textarea id="prompt" rows="3" placeholder="描述主体、构图、光线与材质…"></textarea>
+      <div class="row">
+        <div class="field"><label for="size">画面尺寸</label><select id="size"><option value="auto">自动</option><option value="ratio:1:1">1:1</option><option value="ratio:3:2">3:2</option><option value="ratio:2:3">2:3</option><option value="ratio:3:4">3:4</option><option value="ratio:4:3">4:3</option><option value="ratio:9:16">9:16</option><option value="ratio:16:9">16:9</option><option value="ratio:9:21">9:21</option><option value="ratio:21:9">21:9</option><option value="custom-pixels">自定义像素</option><option value="custom-ratio">自定义比例</option></select></div>
+        <div class="field"><label for="count">生成张数</label><select id="count"><option value="1">1 张</option><option value="2">2 张</option><option value="3">3 张</option><option value="4">4 张</option></select></div>
+      </div>
+      <div id="customPixels" class="row custom-fields" hidden><div class="field"><label for="pixelWidth">宽（px）</label><input id="pixelWidth" type="number" min="1" max="8192" step="1" inputmode="numeric" placeholder="宽度"></div><div class="field"><label for="pixelHeight">高（px）</label><input id="pixelHeight" type="number" min="1" max="8192" step="1" inputmode="numeric" placeholder="高度"></div></div>
+      <div id="customRatio" class="row custom-fields" hidden><div class="field"><label for="ratioWidth">比例宽</label><input id="ratioWidth" type="number" min="1" step="1" inputmode="numeric" placeholder="宽比例"></div><div class="field"><label for="ratioHeight">比例高</label><input id="ratioHeight" type="number" min="1" step="1" inputmode="numeric" placeholder="高比例"></div><div class="field"><label for="ratioLongEdge">长边（px）</label><input id="ratioLongEdge" type="number" min="16" max="8192" step="1" inputmode="numeric" value="1536"></div></div>
+      <p id="sizeSummary" class="hint" aria-live="polite">自动尺寸由服务决定。</p>
+      <button id="btnGenerate" class="button primary" type="button">生成并置入图层 <span>↗</span></button>
+    </section>
+
+    <section class="card">
+      <div class="section-heading"><div><span class="eyebrow">局部工作流</span><h2>选区与参考</h2></div><span class="step">03</span></div>
+      <p class="section-copy">使用当前文档合成图与 Photoshop 选区。边缘蒙版随结果一起保留。</p>
+      <label for="editPrompt">修改描述</label>
+      <textarea id="editPrompt" rows="3" placeholder="例如：把选区内的花瓶改为磨砂蓝玻璃，保留光影…"></textarea>
+      <div class="button-stack"><button id="btnSelection" class="button secondary" type="button">在选区内生成</button><button id="btnEdit" class="button secondary" type="button">原图 + 选区参考修改</button></div>
+    </section>
+
+    <section class="card">
+      <div class="section-heading"><div><span class="eyebrow">辅助创作</span><h2>AI 辅助分层</h2></div><span class="step">04</span></div>
+      <label for="layerCount">生成层数 <span id="layerCountValue" class="value">3</span></label>
+      <input id="layerCount" class="range" type="range" min="1" max="10" value="3">
+      <div id="layerPrompts" class="layer-prompts"></div>
+      <p class="hint">逐项依据描述调用 AI 并创建独立命名图层；这是生成式重绘辅助，不是原始 PSD 无损分离。透明背景效果取决于服务返回图像。</p>
+      <button id="btnLayers" class="button secondary" type="button">逐层生成并置入</button>
+    </section>
+
+    <section class="card cleanup-card">
+      <div class="section-heading"><div><span class="eyebrow">记录管理</span><h2>清理区</h2></div></div>
+      <p id="cleanupNote" class="hint">生成后才会记录本会话的对话；资源库与回收站：服务未提供删除接口。</p>
+      <button id="btnCleanup" class="button secondary" type="button" disabled>清理本次生成记录</button>
+    </section>
+
+    <div id="log" class="status" role="status">就绪 · 请填写服务地址与 API Key</div>
+    <figure id="shot" class="preview" hidden><img id="preview" alt="最近一次生成结果预览"></figure>
+    <footer>YOBIS CREATOR <span>·</span> 请求在网络阶段不会锁定 Photoshop 文档</footer>
+  </main>
+  <script src="index.js"></script>
+</body>
+</html>

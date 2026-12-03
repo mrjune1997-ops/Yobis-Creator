@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>YOBIS Creator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 内联图标库：CEP 离线可用，不依赖任何 CDN -->
+  <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 .5l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7-.5l-2 2a5 5 0 0 0 7 7l1-1"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M6 18a4 4 0 0 1 .8-7.9A6 6 0 0 1 18 9a4 4 0 0 1 0 9H6z"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9 2 2-2 2 1.5 1.5-2 2L18 9l-3 3"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.5 8.5-8 11-4.5-2.5-8-6-8-11V5l8-3z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="15" rx="2"/><path d="M8 22h8 M12 18v4"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6"/><path d="M20 4v7h-7"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.7 4.8L18.5 9.5l-4.8 1.7L12 16l-1.7-4.8L5.5 9.5l4.8-1.7L12 3z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 16l-5-5-9 10"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 2l9 5-9 5-9-5 9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 17l9 5 9-5"/></symbol>
+    <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20l11-11"/><path d="M14 5l1.5 3.5L19 10l-3.5 1.5L14 15l-1.5-3.5L9 10l3.5-1.5L14 5z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7L19 15z"/></symbol>
+    <symbol id="i-mountain" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M4 17l5-6 3.5 4 2.5-3 5 5"/><circle cx="16.5" cy="8" r="1.3"/></symbol>
+    <symbol id="i-upscale" viewBox="0 0 24 24"><path d="M3 9V3h6 M21 9V3h-6 M3 15v6h6 M21 15v6h-6"/><rect x="9" y="9" width="6" height="6" rx="1"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10 M18 7h2 M4 17h2 M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+    <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v16h16"/><path d="M2 6h16v16"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol>
+    <symbol id="i-model" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4 M15 2v4 M9 18v4 M15 18v4 M2 9h4 M2 15h4 M18 9h4 M18 15h4"/></symbol>
+    <symbol id="i-capture" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14 M5 12h14"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16 M9 7V4h6v3 M6 7l1 14h10l1-14"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5 M12 8h.01"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 17L17 7 M8 7h9v9"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M2 12h4l3-7 4 14 3-7h6"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M20 12l-8 8-9-9V3h8l9 9z"/><circle cx="7.5" cy="7.5" r="1.4"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4"/></symbol>
+
+    <symbol id="i-store" viewBox="0 0 24 24"><path d="M3 9l2-5h14l2 5v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0V9z"/><path d="M5 14v7h14v-7 M9 21v-5h6v5"/></symbol>
+    <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1 M9 10h6 M9 14h6"/></symbol>
+    <symbol id="i-paste" viewBox="0 0 24 24"><path d="M8 5h9a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8"/><path d="M5 9h7v11H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z"/><path d="M9 13h5"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M15 4l4 4-4 4"/><path d="M19 8H5"/><path d="M9 12l-4 4 4 4"/><path d="M5 16h14"/></symbol>
+
+    <!-- 平台品牌标识：全部内联，按钮主体，新增平台只需加 symbol + PLATFORMS 配置 -->
+    <symbol id="i-pf-amazon" viewBox="0 0 72 44"><rect width="72" height="44" rx="9" fill="#232f3e"/><text x="36" y="25" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#fff">amazon</text><path d="M17 31 Q36 39 55 30" stroke="#ff9900" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M52 29 l4 1 -2 4" stroke="#ff9900" stroke-width="2" fill="none" stroke-linecap="round"/></symbol>
+    <symbol id="i-pf-shopee" viewBox="0 0 72 44"><rect width="72" height="44" rx="9" fill="#ee4d2d"/><path d="M21 16h18l-1.5 17h-15z" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><path d="M26 17a4 4 0 0 1 8 0" fill="none" stroke="#fff" stroke-width="2"/><text x="36" y="39" text-anchor="middle" font-family="Arial,sans-serif" font-size="8" font-weight="700" fill="#fff">SHOPEE</text></symbol>
+    <symbol id="i-pf-alibaba" viewBox="0 0 72 44"><rect width="72" height="44" rx="9" fill="#ff6a00"/><text x="36" y="27" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#fff">Alibaba</text></symbol>
+    <symbol id="i-pf-aliexpress" viewBox="0 0 72 44"><rect width="72" height="44" rx="9" fill="#e62e04"/><text x="36" y="27" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" font-weight="700" fill="#fff">AliExpress</text></symbol>
+    <symbol id="i-pf-ebay" viewBox="0 0 72 44"><rect width="72" height="44" rx="9" fill="#fff"/><text x="36" y="29" text-anchor="middle" font-family="Arial,sans-serif" font-size="19" font-weight="700"><tspan fill="#e53238">e</tspan><tspan fill="#0064d2">b</tspan><tspan fill="#f5af02">a</tspan><tspan fill="#86b817">y</tspan></text></symbol>
+    <symbol id="i-pf-mercadolibre" viewBox="0 0 72 44"><rect width="72" height="44" rx="9" fill="#ffe600"/><path d="M18 20h36v6H18z" fill="#2d3277" opacity=".18"/><circle cx="36" cy="20" r="8" fill="none" stroke="#2d3277" stroke-width="2.2"/><path d="M29 20h14" stroke="#2d3277" stroke-width="2"/><text x="36" y="37" text-anchor="middle" font-family="Arial,sans-serif" font-size="8" font-weight="700" fill="#2d3277">mercado libre</text></symbol>
+    <symbol id="i-pf-ozon" viewBox="0 0 72 44"><rect width="72" height="44" rx="9" fill="#005bff"/><text x="36" y="29" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="700" fill="#fff">ozon</text></symbol>
+    <symbol id="i-pf-temu" viewBox="0 0 72 44"><rect width="72" height="44" rx="9" fill="#fb7701"/><path d="M13 14h11l-1.4 17h-8.2z" fill="none" stroke="#fff" stroke-width="1.9" stroke-linejoin="round"/><path d="M16 15a2.5 2.5 0 0 1 5 0" fill="none" stroke="#fff" stroke-width="1.9"/><text x="46" y="28" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#fff">TEMU</text></symbol>
+    <symbol id="i-pf-tiktok" viewBox="0 0 72 44"><rect width="72" height="44" rx="9" fill="#161823"/><path d="M33 11v18a6 6 0 1 1-5-5.9" fill="none" stroke="#25f4ee" stroke-width="2.6" stroke-linecap="round"/><path d="M35 11v18a6 6 0 1 1-5-5.9" fill="none" stroke="#fe2c55" stroke-width="2.4" stroke-linecap="round" opacity=".9"/><text x="49" y="26" text-anchor="middle" font-family="Arial,sans-serif" font-size="8" font-weight="700" fill="#fff">TikTok</text></symbol>
+  </svg>
+
+  <div id="generationAura" class="generation-aura" aria-hidden="true"><i class="aura-wash"></i><i class="aura-top"></i><i class="aura-right"></i><i class="aura-bottom"></i><i class="aura-left"></i></div>
+  <main class="panel">
+    <header class="header">
+      <div class="brand"><span class="brand-mark"><img class="brand-logo logo-white" src="icons/yobis-logo-white.png" alt="YOBIS"><img class="brand-logo logo-ink" src="icons/yobis-logo.png" alt="YOBIS"></span><div><h1>Creator</h1><p>Photoshop · AI 图层</p></div></div>
+      <div class="header-actions">
+        <span id="docPill" class="local-pill"><i></i> 未连接</span>
+        <span id="versionPill" class="local-pill version-pill">v2.7.3</span>
+        <button id="btnTheme" class="icon-button" type="button" title="切换到浅色玻璃"><svg class="ic"><use href="#i-sun" xlink:href="#i-sun"></use></svg></button>
+        <button id="btnReload" class="icon-button" type="button" title="重新加载面板（改动后点这里）"><svg class="ic"><use href="#i-refresh" xlink:href="#i-refresh"></use></svg></button>
+      </div>
+    </header>
+
+    <nav class="dock" id="sectionDock" aria-label="功能分区">
+      <button class="dock-item active" type="button" data-target="connectionCard"><svg class="ic"><use href="#i-link" xlink:href="#i-link"></use></svg><span>连接</span></button>
+      <button class="dock-item" type="button" data-target="t2iCard"><svg class="ic"><use href="#i-sparkle" xlink:href="#i-sparkle"></use></svg><span>文生图</span></button>
+      <button class="dock-item" type="button" data-target="retouchCard"><svg class="ic"><use href="#i-wand" xlink:href="#i-wand"></use></svg><span>精修</span></button>
+      <button class="dock-item" type="button" data-target="workshopCard"><svg class="ic"><use href="#i-store" xlink:href="#i-store"></use></svg><span>工坊</span></button>
+      <button class="dock-item" type="button" data-target="enhanceCard"><svg class="ic"><use href="#i-upscale" xlink:href="#i-upscale"></use></svg><span>清晰化</span></button>
+      <button class="dock-item" type="button" data-target="layersCard"><svg class="ic"><use href="#i-layers" xlink:href="#i-layers"></use></svg><span>分层</span></button>
+    </nav>
+
+    <section id="connectionCard" class="card connection-card">
+      <div class="section-heading"><span class="card-icon"><svg class="ic"><use href="#i-link" xlink:href="#i-link"></use></svg></span><div class="card-head-text"><span class="eyebrow">连接</span><h2>图片服务</h2></div><span class="step">01</span></div>
+      <label for="apiBase"><svg class="ic"><use href="#i-link" xlink:href="#i-link"></use></svg>本机服务</label>
+      <input id="apiBase" type="text" spellcheck="false" value="http://127.0.0.1:8200/v1" placeholder="http://127.0.0.1:8200/v1">
+      <input id="apiKey" type="password" autocomplete="off" spellcheck="false" hidden>
+      <div class="field">
+        <label for="providerMode"><svg class="ic"><use href="#i-cloud" xlink:href="#i-cloud"></use></svg>图片通道</label>
+        <select id="providerMode">
+          <option value="chatgpt">ChatGPT（需代理）</option>
+          <option value="ark">豆包 / 即梦（方舟）</option>
+          <option value="qwen">千问（百炼）</option>
+          <option value="doubao_web">豆包 网页版（带水印）</option>
+          <option value="qwen_web">千问 网页版</option>
+          <option value="gemini_web">Gemini 网页版</option>
+        </select>
+      </div>
+      <p id="providerNote" class="hint">ChatGPT / Gemini 网页版需要特殊网络环境；豆包 / 即梦与千问（百炼）走官方 API Key；豆包 / 千问 / Gemini 网页版在浏览器里登录一次即可复用。</p>
+      <div id="providerKeyRow" class="row" hidden>
+        <div class="field">
+          <label for="providerKey"><svg class="ic"><use href="#i-key" xlink:href="#i-key"></use></svg>通道 API Key</label>
+          <input id="providerKey" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴火山方舟 / 百炼的 API Key">
+        </div>
+        <button id="btnSaveProviderKey" class="button secondary slim" type="button"><svg class="ic"><use href="#i-key" xlink:href="#i-key"></use></svg>保存</button>
+      </div>
+
+      <div id="browserRow" class="row" hidden>
+        <button id="btnLaunchBrowser" class="button secondary slim" type="button"><svg class="ic"><use href="#i-monitor" xlink:href="#i-monitor"></use></svg>启动网页版浏览器</button>
+        <span id="browserResult" class="test-result">未启动</span>
+      </div>
+
+      <div class="row test-row">
+        <button id="btnTest" class="button secondary slim" type="button"><svg class="ic"><use href="#i-check" xlink:href="#i-check"></use></svg>测试连接</button>
+        <button id="btnNetwork" class="button secondary slim" type="button"><svg class="ic"><use href="#i-globe" xlink:href="#i-globe"></use></svg>网络检测</button>
+        <button id="btnProxyDiag" class="button secondary slim" type="button"><svg class="ic"><use href="#i-shield" xlink:href="#i-shield"></use></svg>代理诊断</button>
+        <span id="testResult" class="test-result">服务密钥自动获取中…</span>
+      </div>
+
+      <div class="row test-row account-row">
+        <button id="btnSyncAccount" class="button secondary slim" type="button"><svg class="ic"><use href="#i-refresh" xlink:href="#i-refresh"></use></svg>同步 ChatGPT 账号</button>
+        <button id="btnRenewToken" class="button secondary slim" type="button" title="重新读取浏览器里的 ChatGPT 会话，换发新 token，把有效期往后顺延（网页版浏览器需已登录 chatgpt.com）"><svg class="ic"><use href="#i-key" xlink:href="#i-key"></use></svg>延长有效期</button>
+        <span id="accountResult" class="test-result">账号：正在检查…</span>
+      </div>
+      <p class="hint"><svg class="ic"><use href="#i-info" xlink:href="#i-info"></use></svg> API Key 由本机服务自动提供，不需要手动填写。有效期是 ChatGPT 签发的，不能手动改；「延长有效期」会自动重新同步换一张新凭证。首次使用需在网页版浏览器里登录一次 ChatGPT；也可用「同步 ChatGPT 账号」的书签手动切换账号。</p>
+    </section>
+
+    <section id="t2iCard" class="card">
+      <div class="section-heading"><span class="card-icon"><svg class="ic"><use href="#i-sparkle" xlink:href="#i-sparkle"></use></svg></span><div class="card-head-text"><span class="eyebrow">创作</span><h2>文生图</h2></div><span class="step">02</span></div>
+      <label for="prompt"><svg class="ic"><use href="#i-sparkle" xlink:href="#i-sparkle"></use></svg>画面描述</label>
+      <textarea id="prompt" rows="3" placeholder="描述主体、构图、光线与材质…"></textarea>
+      <div class="row reverse-prompt-row">
+        <button id="btnReversePrompt" class="button secondary" type="button"><svg class="ic"><use href="#i-wand" xlink:href="#i-wand"></use></svg>一键反推提示词</button>
+        <span id="reversePromptState" class="test-result">未反推</span>
+      </div>
+      <div class="field">
+        <label for="modelSelect"><svg class="ic"><use href="#i-model" xlink:href="#i-model"></use></svg>模型</label>
+        <select id="modelSelect">
+          <option value="">默认模型</option>
+        </select>
+        <p id="modelNote" class="hint">正在读取当前通道的模型…</p>
+      </div>
+      <div class="row">
+        <div class="field"><label for="size"><svg class="ic"><use href="#i-crop" xlink:href="#i-crop"></use></svg>画面尺寸</label><select id="size">
+          <option value="auto">自动</option>
+          <option value="ratio:source">原图比例（画布/参考图）</option>
+          <option value="ratio:1:1">1:1</option>
+          <option value="ratio:3:2">3:2</option>
+          <option value="ratio:2:3">2:3</option>
+          <option value="ratio:3:4">3:4</option>
+          <option value="ratio:4:3">4:3</option>
+          <option value="ratio:9:16">9:16</option>
+          <option value="ratio:16:9">16:9</option>
+          <option value="ratio:9:21">9:21</option>
+          <option value="ratio:21:9">21:9</option>
+          <option value="custom-pixels">自定义像素</option>
+          <option value="custom-ratio">自定义比例</option>
+        </select></div>
+        <div class="field"><label for="qualityTier"><svg class="ic"><use href="#i-upscale" xlink:href="#i-upscale"></use></svg>清晰度</label><select id="qualityTier">
+          <option value="1024">1K</option>
+          <option value="2048" selected>2K</option>
+          <option value="4096">4K</option>
+        </select></div>
+        <div class="field"><label for="count"><svg class="ic"><use href="#i-copy" xlink:href="#i-copy"></use></svg>张数</label><select id="count">
+          <option value="1">1 张</option><option value="2">2 张</option><option value="3">3 张</option><option value="4">4 张</option>
+        </select></div>
+      </div>
+      <div class="row">
+        <label class="toggle-chip" title="服务返回几张就置入几张，不再按上面的「张数」截断（一次最多 8 张）"><input type="checkbox" class="place-all-toggle"><span>返回几张全部置入</span></label>
+      </div>
+      <div id="customPixels" class="row custom-fields" hidden>
+        <div class="field"><label for="pixelWidth"><svg class="ic"><use href="#i-crop" xlink:href="#i-crop"></use></svg>宽 px</label><input id="pixelWidth" type="number" min="1" max="4096" step="1" placeholder="宽"></div>
+        <div class="field"><label for="pixelHeight"><svg class="ic"><use href="#i-crop" xlink:href="#i-crop"></use></svg>高 px</label><input id="pixelHeight" type="number" min="1" max="4096" step="1" placeholder="高"></div>
+      </div>
+      <div id="customRatio" class="row custom-fields" hidden>
+        <div class="field"><label for="ratioWidth"><svg class="ic"><use href="#i-crop" xlink:href="#i-crop"></use></svg>比例宽</label><input id="ratioWidth" type="number" min="1" step="1" value="1" placeholder="1"></div>
+        <div class="field"><label for="ratioHeight"><svg class="ic"><use href="#i-crop" xlink:href="#i-crop"></use></svg>比例高</label><input id="ratioHeight" type="number" min="1" step="1" value="1" placeholder="1"></div>
+        <div class="field"><label for="ratioLongEdge"><svg class="ic"><use href="#i-crop" xlink:href="#i-crop"></use></svg>长边 px</label><input id="ratioLongEdge" type="number" min="1" max="4096" step="1" value="1536"></div>
+      </div>
+      <p id="sizeSummary" class="hint">自动尺寸由服务决定。</p>
+      <div class="field"><label for="placeMode"><svg class="ic"><use href="#i-layers" xlink:href="#i-layers"></use></svg>置入方式</label><select id="placeMode">
+        <optgroup label="当前文档">
+          <option value="canvas">① 铺满当前画布</option>
+          <option value="selection">② 贴合选区（带蒙版）</option>
+        </optgroup>
+        <optgroup label="新建文档">
+          <option value="newdoc">③ 新建文档 · 保原比例</option>
+          <option value="openfile">④ 在新文件中打开</option>
+        </optgroup>
+      </select>
+      <p id="placeModeHint" class="hint"></p></div>
+      <label><svg class="ic"><use href="#i-image" xlink:href="#i-image"></use></svg>参考图（最多 6 张，可拖动排序）</label>
+      <div class="row">
+        <button id="btnCaptureGenRef" class="button secondary slim" type="button"><svg class="ic"><use href="#i-capture" xlink:href="#i-capture"></use></svg>拾取当前画面</button>
+        <button id="btnAddGenRef" class="button secondary slim" type="button"><svg class="ic"><use href="#i-plus" xlink:href="#i-plus"></use></svg>添加文件</button>
+        <span id="genRefCount" class="test-result">0 张</span>
+      </div>
+      <input id="genRefFileInput" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+      <div id="genRefPreviewContainer" class="ref-preview-grid"></div>
+      <div class="row generate-row">
+        <button id="btnGenerate" class="button primary" type="button"><svg class="ic"><use href="#i-sparkle" xlink:href="#i-sparkle"></use></svg>生成并置入图层 <span><svg class="ic"><use href="#i-arrow" xlink:href="#i-arrow"></use></svg></span></button>
+        <label class="toggle-chip" title="开启后要求输出带透明背景的 PNG，置入图层时保留 Alpha 通道"><input type="checkbox" class="transparent-toggle"><span>透明度</span></label>
+      </div>
+      <p id="transparentHint" class="hint transparent-hint">开启后：所有生图都会要求输出透明背景 PNG，置入图层时保留 Alpha 通道。</p>
+      <div class="row fetch-last-row">
+        <button id="btnFetchLast" class="button secondary" type="button"><svg class="ic"><use href="#i-refresh" xlink:href="#i-refresh"></use></svg>获取末图</button>
+        <span id="lastImageState" class="test-result">未读取</span>
+      </div>
+      <p class="hint"><svg class="ic"><use href="#i-info" xlink:href="#i-info"></use></svg> 不重新生成、不消耗额度：强制读取网页会话里最后一张已生成的图，按上方「置入方式」放进 PS。图已生成但面板没读回来时用。</p>
+    </section>
+
+    <section class="card product-card" id="retouchCard">
+      <div class="section-heading"><span class="card-icon"><svg class="ic"><use href="#i-wand" xlink:href="#i-wand"></use></svg></span><div class="card-head-text"><span class="eyebrow">产品处理</span><h2>产品精修</h2></div><span class="step">03</span></div>
+      <label for="retouchImage"><svg class="ic"><use href="#i-image" xlink:href="#i-image"></use></svg>产品原图（不选则用当前画面）</label>
+      <input id="retouchImage" type="file" accept="image/png,image/jpeg,image/webp">
+      <p id="retouchFileHint" class="hint file-hint">未选择文件</p>
+      <div class="row">
+        <button id="btnRetouchRef" class="button secondary slim" type="button"><svg class="ic"><use href="#i-capture" xlink:href="#i-capture"></use></svg>取当前画面作原图</button>
+        <span id="retouchRefState" class="test-result">未取图</span>
+      </div>
+      <img id="retouchRefPreview" class="layer-ref-preview" alt="" hidden>
+      <label for="retouchPrompt"><svg class="ic"><use href="#i-wand" xlink:href="#i-wand"></use></svg>精修要求</label>
+      <textarea id="retouchPrompt" rows="2" placeholder="可先自动识别生成，也可以直接填写或修改"></textarea>
+      <button id="btnRetouchPrompt" class="button secondary" type="button"><svg class="ic"><use href="#i-sparkle" xlink:href="#i-sparkle"></use></svg>自动识别并生成提示词</button>
+      <details id="retouchOptions" class="retouch-options">
+        <summary><svg class="ic"><use href="#i-sliders" xlink:href="#i-sliders"></use></svg><span>精修选项</span><span id="retouchOptionCount" class="value">已选 0 项</span></summary>
+        <div class="retouch-options-body">
+          <div class="retouch-opt-tools">
+            <input id="retouchOptionSearch" type="text" placeholder="搜索选项…" aria-label="搜索精修选项">
+            <button id="btnRetouchCommon" class="button secondary slim" type="button">常用组合</button>
+            <button id="btnRetouchClear" class="button secondary slim" type="button">清空</button>
+          </div>
+          <div id="retouchOptionGroups" class="retouch-option-groups"></div>
+          <div class="retouch-opt-preview">
+            <strong>将随精修一起发送</strong>
+            <p id="retouchOptionPreview" class="hint">未选择任何要求。开启开关后，对应需求会追加到本次精修提示词。</p>
+          </div>
+        </div>
+      </details>
+      <div class="row generate-row">
+        <button id="btnRetouch" class="button secondary" type="button"><svg class="ic"><use href="#i-wand" xlink:href="#i-wand"></use></svg>精修并新增图层</button>
+        <label class="toggle-chip" title="开启后要求输出带透明背景的 PNG，置入图层时保留 Alpha 通道"><input type="checkbox" class="transparent-toggle"><span>透明度</span></label>
+      </div>
+    </section>
+
+    <section id="workshopCard" class="card workshop-card">
+      <div class="section-heading"><span class="card-icon"><svg class="ic"><use href="#i-store" xlink:href="#i-store"></use></svg></span><div class="card-head-text"><span class="eyebrow">电商视觉</span><h2>主图详情页工坊</h2></div><span class="step">04</span></div>
+
+      <label><svg class="ic"><use href="#i-globe" xlink:href="#i-globe"></use></svg>选择平台</label>
+      <div id="wsPlatformGrid" class="ws-platform-grid"></div>
+      <p id="wsPlatformNote" class="hint"></p>
+
+      <div class="ws-block">
+        <div class="ws-block-head"><span class="ws-block-index">①</span><div><strong>画面识别 · 生成画面提示词</strong><small>识别当前画面的主图 / 详情页内容，输出可编辑提示词</small></div></div>
+        <button id="wsAnalyzeScene" class="button secondary" type="button"><svg class="ic"><use href="#i-sparkle" xlink:href="#i-sparkle"></use></svg>识别当前画面并生成提示词</button>
+        <textarea id="wsScenePrompt" rows="4" class="ws-textarea" placeholder="识别结果会写在这里，可直接编辑、复制或粘贴…"></textarea>
+        <div class="ws-tools">
+          <button id="wsSceneCopy" class="button secondary slim" type="button"><svg class="ic"><use href="#i-copy" xlink:href="#i-copy"></use></svg>复制</button>
+          <button id="wsScenePaste" class="button secondary slim" type="button"><svg class="ic"><use href="#i-clipboard" xlink:href="#i-clipboard"></use></svg>粘贴</button>
+          <button id="wsSceneClear" class="button secondary slim" type="button"><svg class="ic"><use href="#i-trash" xlink:href="#i-trash"></use></svg>清空</button>
+          <span id="wsSceneState" class="test-result"></span>
+        </div>
+      </div>
+
+      <div class="ws-block">
+        <div class="ws-block-head"><span class="ws-block-index">②</span><div><strong>编辑提示词 · 最终生图提示词</strong><small>这里的内容就是最终生成用的提示词；留空则自动采用 ① 的画面提示词</small></div></div>
+        <div class="ws-actions">
+          <button id="wsAnalyzeProduct" class="button secondary" type="button"><svg class="ic"><use href="#i-capture" xlink:href="#i-capture"></use></svg>识别当前画面中的产品（辅助填写）</button>
+          <button id="wsReplaceSubject" class="button secondary" type="button" title="用当前画面产品的描述，替换 ① 画面提示词中的主体描述，结果写入 ② 编辑框"><svg class="ic"><use href="#i-swap" xlink:href="#i-swap"></use></svg>一键替换主体</button>
+        </div>
+        <textarea id="wsProductPrompt" rows="4" class="ws-textarea" placeholder="最终生图提示词：可直接编辑、复制或粘贴；留空则使用 ① 的提示词…"></textarea>
+        <div class="ws-tools">
+          <button id="wsProductFromScene" class="button secondary slim" type="button"><svg class="ic"><use href="#i-paste" xlink:href="#i-paste"></use></svg>带入①提示词</button>
+          <button id="wsProductCopy" class="button secondary slim" type="button"><svg class="ic"><use href="#i-copy" xlink:href="#i-copy"></use></svg>复制</button>
+          <button id="wsProductPaste" class="button secondary slim" type="button"><svg class="ic"><use href="#i-clipboard" xlink:href="#i-clipboard"></use></svg>粘贴</button>
+          <button id="wsProductClear" class="button secondary slim" type="button"><svg class="ic"><use href="#i-trash" xlink:href="#i-trash"></use></svg>清空</button>
+          <span id="wsProductState" class="test-result"></span>
+        </div>
+      </div>
+
+      <div class="ws-config">
+        <div class="ws-config-head"><svg class="ic"><use href="#i-sliders" xlink:href="#i-sliders"></use></svg>生成配置 · 与文生图一致</div>
+        <div class="row">
+          <div class="field"><label for="wsSize"><svg class="ic"><use href="#i-crop" xlink:href="#i-crop"></use></svg>画面尺寸</label><select id="wsSize">
+            <option value="auto">自动</option>
+            <option value="ratio:source">原图比例（画布/参考图）</option>
+            <option value="ratio:1:1">1:1</option>
+            <option value="ratio:3:2">3:2</option>
+            <option value="ratio:2:3">2:3</option>
+            <option value="ratio:3:4">3:4</option>
+            <option value="ratio:4:3">4:3</option>
+            <option value="ratio:9:16">9:16</option>
+            <option value="ratio:16:9">16:9</option>
+            <option value="ratio:9:21">9:21</option>
+            <option value="ratio:21:9">21:9</option>
+            <option value="custom-pixels">自定义像素</option>
+            <option value="custom-ratio">自定义比例</option>
+          </select></div>
+          <div class="field"><label for="wsQualityTier"><svg class="ic"><use href="#i-upscale" xlink:href="#i-upscale"></use></svg>清晰度</label><select id="wsQualityTier">
+            <option value="1024">1K</option><option value="2048" selected>2K</option><option value="4096">4K</option>
+          </select></div>
+          <div class="field"><label for="wsCount"><svg class="ic"><use href="#i-copy" xlink:href="#i-copy"></use></svg>张数</label><select id="wsCount">
+            <option value="1">1 张</option><option value="2">2 张</option><option value="3">3 张</option><option value="4">4 张</option>
+          </select></div>
+        </div>
+        <div class="row">
+          <label class="toggle-chip" title="服务返回几张就置入几张，不再按上面的「张数」截断（一次最多 8 张）"><input type="checkbox" class="place-all-toggle"><span>返回几张全部置入</span></label>
+        </div>
+        <div id="wsCustomPixels" class="row custom-fields" hidden>
+          <div class="field"><label for="wsPixelWidth"><svg class="ic"><use href="#i-crop" xlink:href="#i-crop"></use></svg>宽 px</label><input id="wsPixelWidth" type="number" min="1" max="4096" step="1" placeholder="宽"></div>
+          <div class="field"><label for="wsPixelHeight"><svg class="ic"><use href="#i-crop" xlink:href="#i-crop"></use></svg>高 px</label><input id="wsPixelHeight" type="number" min="1" max="4096" step="1" placeholder="高"></div>
+        </div>
+        <div id="wsCustomRatio" class="row custom-fields" hidden>
+          <div class="field"><label for="wsRatioWidth"><svg class="ic"><use href="#i-crop" xlink:href="#i-crop"></use></svg>比例宽</label><input id="wsRatioWidth" type="number" min="1" step="1" value="1" placeholder="1"></div>
+          <div class="field"><label for="wsRatioHeight"><svg class="ic"><use href="#i-crop" xlink:href="#i-crop"></use></svg>比例高</label><input id="wsRatioHeight" type="number" min="1" step="1" value="1" placeholder="1"></div>
+          <div class="field"><label for="wsRatioLongEdge"><svg class="ic"><use href="#i-crop" xlink:href="#i-crop"></use></svg>长边 px</label><input id="wsRatioLongEdge" type="number" min="1" max="4096" step="1" value="1536"></div>
+        </div>
+        <p id="wsSizeSummary" class="hint">自动尺寸由服务决定。</p>
+        <div class="field"><label for="wsPlaceMode"><svg class="ic"><use href="#i-layers" xlink:href="#i-layers"></use></svg>置入方式</label><select id="wsPlaceMode">
+          <optgroup label="当前文档">
+            <option value="canvas">① 铺满当前画布</option>
+            <option value="selection">② 贴合选区（带蒙版）</option>
+          </optgroup>
+          <optgroup label="新建文档">
+            <option value="newdoc">③ 新建文档 · 保原比例</option>
+            <option value="openfile">④ 在新文件中打开</option>
+          </optgroup>
+        </select><p id="wsPlaceModeHint" class="hint"></p></div>
+        <label><svg class="ic"><use href="#i-image" xlink:href="#i-image"></use></svg>参考图（最多 6 张，可拖动排序）</label>
+        <div class="row">
+          <button id="wsCaptureRef" class="button secondary slim" type="button"><svg class="ic"><use href="#i-capture" xlink:href="#i-capture"></use></svg>拾取当前画面</button>
+          <button id="wsAddRef" class="button secondary slim" type="button"><svg class="ic"><use href="#i-plus" xlink:href="#i-plus"></use></svg>添加文件</button>
+          <span id="wsRefCount" class="test-result">0 张</span>
+        </div>
+        <input id="wsRefFileInput" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+        <div id="wsRefGrid" class="ref-preview-grid"></div>
+      </div>
+
+      <div class="row generate-row">
+        <button id="wsGenerate" class="button primary ws-generate" type="button"><svg class="ic"><use href="#i-sparkle" xlink:href="#i-sparkle"></use></svg><span id="wsGenerateLabel">生成 · 主图 / 详情页</span><span class="ws-generate-arrow"><svg class="ic"><use href="#i-arrow" xlink:href="#i-arrow"></use></svg></span></button>
+        <label class="toggle-chip" title="开启后要求输出带透明背景的 PNG，置入图层时保留 Alpha 通道"><input type="checkbox" class="transparent-toggle"><span>透明度</span></label>
+      </div>
+    </section>
+
+    <section class="card product-card" id="enhanceCard">
+      <div class="section-heading"><span class="card-icon"><svg class="ic"><use href="#i-upscale" xlink:href="#i-upscale"></use></svg></span><div class="card-head-text"><span class="eyebrow">画质增强</span><h2>一键清晰化</h2></div><span class="step">05</span></div>
+      <label for="enhanceImage"><svg class="ic"><use href="#i-image" xlink:href="#i-image"></use></svg>图片（不选则使用 PS 当前可见画面）</label>
+      <input id="enhanceImage" type="file" accept="image/png,image/jpeg,image/webp">
+      <p id="enhanceFileHint" class="hint file-hint">未选择文件 · 将使用 PS 当前可见画面</p>
+      <div class="row generate-row">
+        <button id="btnEnhance1k" class="button secondary" type="button">1K</button>
+        <button id="btnEnhance2k" class="button secondary" type="button">2K</button>
+        <button id="btnEnhance4k" class="button secondary" type="button">4K</button>
+        <label class="toggle-chip" title="开启后要求输出带透明背景的 PNG，置入图层时保留 Alpha 通道"><input type="checkbox" class="transparent-toggle"><span>透明度</span></label>
+      </div>
+      <button id="btnReopenEnhanced" class="button secondary" type="button" disabled><svg class="ic"><use href="#i-refresh" xlink:href="#i-refresh"></use></svg>重试打开上次结果（不重新生成）</button>
+      <p class="hint"><svg class="ic"><use href="#i-info" xlink:href="#i-info"></use></svg> 保持原图比例，长边 1024 / 2048 / 4096 px；结果自动在 PS 新文档打开。AI 可能重建细节，非无损超分；输出由 PS 校准尺寸。</p>
+    </section>
+
+    <section id="progressCard" class="card progress-card" hidden>
+      <div class="section-heading"><span class="card-icon"><svg class="ic"><use href="#i-activity" xlink:href="#i-activity"></use></svg></span><div class="card-head-text"><span class="eyebrow">进行中</span><h2 id="progressTitle">准备中</h2></div><span id="progressTime" class="step">0.0s</span></div>
+      <div class="bar"><i id="progressBar"></i></div>
+      <p id="progressStep" class="hint">等待开始…</p>
+      <button id="btnStop" class="button danger" type="button"><svg class="ic"><use href="#i-stop" xlink:href="#i-stop"></use></svg>停止</button>
+    </section>
+
+    <section id="layersCard" class="card">
+      <div class="section-heading"><span class="card-icon"><svg class="ic"><use href="#i-layers" xlink:href="#i-layers"></use></svg></span><div class="card-head-text"><span class="eyebrow">辅助创作</span><h2>AI 分层</h2></div><span class="step">06</span></div>
+      <label for="layerCount"><svg class="ic"><use href="#i-sliders" xlink:href="#i-sliders"></use></svg>层数 <span id="layerCountValue" class="value">3</span></label>
+      <input id="layerCount" class="range" type="range" min="1" max="10" value="3">
+      <div id="layerPrompts" class="layer-prompts"></div>
+      <div class="row">
+        <button id="btnCaptureLayerRef" class="button secondary slim" type="button"><svg class="ic"><use href="#i-capture" xlink:href="#i-capture"></use></svg>取当前画面作参考图</button>
+        <span id="layerRefState" class="test-result">未取图</span>
+      </div>
+      <img id="layerRefPreview" class="layer-ref-preview" alt="" hidden>
+      <p class="hint"><svg class="ic"><use href="#i-info" xlink:href="#i-info"></use></svg> 点上面的按钮把当前文档的可见画面抓成参考图，分层时直接用它上传；不点则按原样自动抓取。</p>
+      <p id="layerModeHint" class="hint">当前通道：按描述逐层生成。</p>
+      <div class="row generate-row">
+        <button id="btnLayers" class="button secondary" type="button"><svg class="ic"><use href="#i-layers" xlink:href="#i-layers"></use></svg>逐层生成并置入</button>
+        <label class="toggle-chip" title="开启后要求输出带透明背景的 PNG，置入图层时保留 Alpha 通道"><input type="checkbox" class="transparent-toggle"><span>透明度</span></label>
+      </div>
+    </section>
+
+    <section id="cleanupCard" class="card cleanup-card">
+      <div class="section-heading"><span class="card-icon"><svg class="ic"><use href="#i-trash" xlink:href="#i-trash"></use></svg></span><div class="card-head-text"><span class="eyebrow">记录管理</span><h2>清理区</h2></div><span class="step">07</span></div>
+      <p id="cleanupNote" class="hint"><svg class="ic"><use href="#i-info" xlink:href="#i-info"></use></svg> 生成后才会记录本会话的对话；资源库与回收站：服务未提供删除接口。</p>
+      <button id="btnCleanup" class="button secondary" type="button" disabled><svg class="ic"><use href="#i-trash" xlink:href="#i-trash"></use></svg>清理本次生成记录</button>
+    </section>
+
+    <div id="log" class="status" role="status">就绪 · 等待连接本机服务</div>
+    <figure id="shot" class="preview" hidden><img id="preview" alt="最近一次生成结果"></figure>
+    <footer>YOBIS CREATOR <span>·</span> CEP 面板 <span>·</span> <span id="buildInfo">—</span></footer>
+    <footer class="author-footer">
+      <span><svg class="ic"><use href="#i-user" xlink:href="#i-user"></use></svg>作者：潘俊杰</span>
+      <span><svg class="ic"><use href="#i-chat" xlink:href="#i-chat"></use></svg>设置咨询：1172972274（微信 / QQ 同号）</span>
+      <span class="free-tag"><svg class="ic"><use href="#i-tag" xlink:href="#i-tag"></use></svg>免费试用无收费</span>
+    </footer>
+  </main>
+  <script src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "default": [
+    {
+      "note": "示例账号（请删除本条，首次运行后由程序自动生成）",
+      "status": "active",
+      "token": "<在此粘贴你的登录 Token；切勿提交真实值>",
+      "created_at": 0,
+      "last_used_at": 0,
+      "use_count": 0,
+      "fail_count": 0
+    }
+  ]
+}
