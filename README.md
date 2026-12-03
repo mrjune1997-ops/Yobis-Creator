@@ -53,14 +53,141 @@ API Key、`service/data/` 运行数据、历史版本与安装包。
 
 ---
 
-## 使用前提
+## 下载源码
 
-1. Adobe Photoshop（CEP 面板免 Adobe 登录；UXP 需免费 Adobe ID）。
-2. 一个本机图片服务（本项目仅提供前端，服务需自行准备）。
-3. 相应生图渠道的账号或 API Key（自行配置，不随仓库分发）。
+两种方式任选：
 
-安装与配置的完整说明见项目文档 `README` 原文；本仓库仅收录可公开的
-源码与示例配置。
+1. 在 GitHub 仓库页面点 **Code → Download ZIP**，解压后得到项目根目录。
+2. 使用 Git：
+
+```bash
+git clone https://github.com/mrjune1997-ops/Yobis-Creator.git
+cd Yobis-Creator
+```
+
+解压 / clone 后，根目录应能直接看到 `LICENSE`、`README.md`、`cep/`、`uxp/`。
+不要额外再套一层 `open-source/` 目录。
+
+> 本仓库只包含可公开的源码与示例配置，**不含**本机图片服务 EXE、一键安装脚本、
+> 真实账号、Token、Cookie、API Key 或运行数据。需要一键安装包（含服务程序与
+> 启动脚本）时，请向作者获取 `YOBIS-Creator-CEP-v2.7.3-Jerry.zip`。
+
+---
+
+## 安装方式
+
+### 方式 A：CEP 面板（推荐，Windows，免 Adobe 登录）
+
+1. 确认已安装 Adobe Photoshop。CEP 面板不需要登录 Adobe ID。
+2. 把仓库里的 `cep/com.yobis.creator` 整个目录复制到：
+
+```text
+%APPDATA%\Adobe\CEP\extensions\com.yobis.creator
+```
+
+   复制完成后，应能看到：
+
+```text
+%APPDATA%\Adobe\CEP\extensions\com.yobis.creator\CSXS\manifest.xml
+```
+
+3. 以**当前用户**身份启用未签名 CEP 面板调试开关。用 PowerShell 执行：
+
+```powershell
+9..15 | ForEach-Object {
+  New-ItemProperty -Path "HKCU:\Software\Adobe\CSXS.$_" -Name PlayerDebugMode -Value "1" -PropertyType String -Force | Out-Null
+}
+```
+
+   该开关只影响当前用户，不需要管理员权限。
+
+4. **完全退出 Photoshop 再重新打开**。只点面板刷新不够，CEP 只在启动时扫描扩展目录。
+5. 在 Photoshop 菜单打开：**窗口 → 扩展功能 → YOBIS Creator**  
+   英文版为 **Window → Extensions → YOBIS Creator**。
+
+> 如果你拿到的是一键安装包 `YOBIS-Creator-CEP-v2.7.3-Jerry.zip`，解压后双击
+> `install-cep.cmd` 会自动完成复制与注册表开关；随后仍需完全退出 Photoshop 再打开。
+
+### 方式 B：UXP 源码（可选，需要 Adobe ID）
+
+`uxp/` 目录是 UXP 插件源码，可用 UXP Developer Tool 加载 `manifest.json` 调试。
+它需要 Photoshop 25+ 和 Creative Cloud 已登录 Adobe ID；未登录时安装器可能返回 `-631`。
+本仓库不含已签名的 `.ccx` 安装包。
+
+---
+
+## 配置
+
+### 1. 本机服务地址与密钥
+
+面板顶部“本机服务”默认预填：
+
+```text
+http://127.0.0.1:8200/v1
+```
+
+通常使用默认值即可。服务密钥由面板从本机服务自动读取，不需要手动填写。
+远程服务仅支持 HTTPS；本机回环地址可以使用 HTTP。
+
+点击 **测试连接**，显示 `✓ 服务连通` 即表示服务可用；如果失败，请先启动本机图片服务。
+一键安装包中可使用 `start-service.cmd`；源码仓库不含服务程序，需要自行准备兼容服务。
+
+### 2. API 渠道配置
+
+ChatGPT、火山方舟、阿里云百炼等 API 渠道需要各自账号或 API Key。
+真实配置由本机服务保存在 `service/data/config.toml` 与 `service/data/token.json`，
+**不要放进本仓库，也不要提交到 GitHub**。示例结构见：
+
+- `docs/config.example.toml`
+- `docs/token.example.json`
+
+面板中某些国产渠道支持直接填写 Key 并写回本机服务；也可以按服务说明修改配置后重启服务。
+配置示例中的 `[app] api_key` / `[app] app_key` 只是示例字段名，不代表真实值。
+
+### 3. 网页版渠道配置（豆包 / 千问 / Gemini）
+
+网页版渠道不走 API Key，靠浏览器登录态：
+
+1. 在 Photoshop 面板选择图片通道：`doubao_web`、`qwen_web` 或 `gemini_web`。
+2. 点击 **启动网页版浏览器**。面板会启动带调试端口 `9222` 的独立 Edge 窗口，
+   不影响你日常使用的浏览器。
+3. 在弹出的 Edge 里登录对应网站一次：
+   - 豆包：`https://www.doubao.com/`
+   - 千问：`https://www.qianwen.com/`
+   - Gemini：`https://gemini.google.com/app?pli=1`
+4. 之后会话会复用；生成时不要关闭这个调试浏览器窗口。
+
+如果没有一键服务，也可以手动启动调试浏览器：
+
+```powershell
+msedge.exe --remote-debugging-port=9222 --user-data-dir="%LOCALAPPDATA%\YobisCreator\EdgeDebug"
+```
+
+启动后再打开上述网站登录一次即可。若面板使用网页版渠道时报连不上 `9222`，
+通常就是这个浏览器没启动，或端口被别的程序占用。
+
+说明：
+
+- Gemini 需要能访问 Google 的网络环境。面板 **网络检测** 会识别“当前国家/地区不可用”并提示切换节点。
+- 千问网页版使用 Slate 编辑器，输入方式与豆包 / Gemini 不同；源码里已做兼容。
+- 参考图上传在千问 / Gemini 页面是动态插入的上传框，第一次使用时按页面提示确认相关条款。
+
+### 4. Node 与 PowerShell 桥接
+
+有 Node.js 时，面板直连 CDP；部分 Photoshop 的 CEP 环境不提供 Node，
+此时面板会自动调用扩展目录里的 `cdp-bridge.ps1` 走 PowerShell 桥接。
+使用桥接需要 Windows PowerShell 5 或更高版本，并确保 `cdp-bridge.ps1` 与 `main.js`
+在同一个扩展目录中。
+
+---
+
+## 常见问题
+
+- **面板不显示**：确认 `PlayerDebugMode=1` 已写入，且 Photoshop 已完全退出后重开。
+- **测试连接失败**：先启动本机服务；默认地址应为 `http://127.0.0.1:8200/v1`。
+- **网页版渠道报端口 9222 错误**：先点“启动网页版浏览器”，或手动执行上面的 `msedge.exe` 命令。
+- **Gemini 显示地区不可用**：切换代理节点后再做一次网络检测。
+- **找不到 API Key 配置项**：请看 `docs/config.example.toml` 和 `docs/token.example.json`；真实值只在本地服务中存在。
 
 ---
 
