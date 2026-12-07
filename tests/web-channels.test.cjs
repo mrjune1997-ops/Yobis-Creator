@@ -23,8 +23,8 @@ function check(name, cond, detail) {
 }
 
 console.log('== 1. 全局配置/版本号 ==');
-check('版本 2.7.4', /var PLUGIN_VERSION = "2\.7\.4"/.test(src));
-check('BUILD 已更新', /var BUILD = "2026-12-03 17:10"/.test(src));
+check('版本 2.7.5', /var PLUGIN_VERSION = "2\.7\.5"/.test(src));
+check('BUILD 已更新', /var BUILD = "2026-12-07 11:55"/.test(src));
 check('index.html 有 qwen_web option',
   /<option value="qwen_web">千问 网页版<\/option>/.test(fs.readFileSync(path.join(__dirname, '../cep/com.yobis.creator/index.html'), 'utf8')));
 check('index.html 有 gemini_web option',
@@ -61,6 +61,8 @@ check('千问输入脚本选择器正确转义', /data-slate-editor=\\"true\\"/.
 check('千问输入脚本注入提示词', /测试提示词/.test(qInput));
 check('千问上传入口脚本点击「参考图」', /参考图/.test(box3.file()) && /click\(\)/.test(box3.file()));
 check('千问上传入口脚本优先复用已有 input', /input\[type=file\]/.test(box3.file()));
+check('千问上传入口检测参考图按钮禁用', /参考图/.test(box3.file()) && /disabled/.test(box3.file()) && /未开通/.test(box3.file()));
+check('千问提交脚本兜底检测参考图禁用', /参考图/.test(qSubmit) && /disabled/.test(qSubmit) && /未开通/.test(qSubmit));
 check('千问脚本检测未登录', /扫码登录|登录后继续/.test(qSubmit));
 check('千问发送按钮匹配 send-query', /send-query/.test(qSubmit));
 check('千问结果过滤排除 alicdn 图标域名', /alicdn/.test(qSubmit));

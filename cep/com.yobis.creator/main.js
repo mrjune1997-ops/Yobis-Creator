@@ -13,8 +13,8 @@ function bind(id, event, handler) {
 }
 
 // 每次改动脚本都更新时间，便于确认面板是否真的加载了新代码
-var BUILD = "2026-12-03 17:10";
-var PLUGIN_VERSION = "2.7.4";
+var BUILD = "2026-12-07 11:55";
+var PLUGIN_VERSION = "2.7.5";
 var SESSION_ID = createSessionId();
 var lastCleanup = null;
 var currentXhr = null;
@@ -1039,7 +1039,7 @@ function providerNoteText(list, name) {
     return "网页版已就绪 · 比例、清晰度、张数会写进提示词（网页没有独立尺寸参数），豆包按比例出图但具体像素由它决定；输出带平台水印。";
   }
   if (name === "qwen_web") {
-    return "千问网页版：直连浏览器在 qianwen.com 完成生图。请先在「启动网页版浏览器」打开的 Edge 里登录一次千问，之后会话会复用；比例 / 清晰度 / 张数会写进提示词。";
+    return "千问网页版：直连浏览器在 qianwen.com 完成生图。请先在「启动网页版浏览器」打开的 Edge 里登录一次千问，之后会话会复用；比例 / 清晰度 / 张数会写进提示词。注意：带参考图需要千问账号已开通图生图权益，否则「参考图」按钮为禁用状态，只能用纯文生图。";
   }
   if (name === "gemini_web") {
     return "Gemini 网页版：直连浏览器在 gemini.google.com 完成生图（需要能访问 Google 的网络环境）。请先登录一次 Google 账号，之后会话会复用；建议把图片入口设为 /images。";
@@ -3046,10 +3046,15 @@ function qwenInputScript(text) {
 // 千问：初始页面没有 input[type=file]，点「参考图」后才插入隐藏上传框。
 // 这是 2.7.1 修复的关键：直接用 input[type=file] 找会拿到 nodeId=0，
 // 桥接的 @prev 宏无法替换，CDP 报 Invalid parameters。
+// 2.7.5：千问在账号未开通图生图权益时，会把「参考图」「比例」和附件上传整体置灰，
+// 此时任何点击都无效、input 永远不会出现，必须先判断 disabled 并给出明确提示。
 function qwenFileScript() {
   return "(function(){" +
-    "var b=Array.prototype.slice.call(document.querySelectorAll('button,[role=button]')).find(function(e){return (e.getAttribute('aria-label')||'')==='参考图'||(e.textContent||'').trim()==='参考图';});" +
-    "if(!b)return document.querySelector('input[type=file]')?{ok:true}:{ok:false,error:'千问页面找不到「参考图」入口，请确认已登录且处于 AI 生图模式'};" +
+    "var btns=Array.prototype.slice.call(document.querySelectorAll('button,[role=button]'));" +
+    "var find=function(n){return btns.find(function(e){return (e.getAttribute('aria-label')||'')===n||(e.textContent||'').trim()===n;});};" +
+    "var b=find('参考图');" +
+    "if(b&&b.disabled)return {ok:false,error:'千问当前禁用了参考图上传：「参考图」按钮为禁用状态（常见于账号未开通图生图/会员权益）。请改用纯文生图，或在千问页面开通后再试'};" +
+    "if(!b){var inp=document.querySelector('input[type=file]');if(inp)return {ok:true};return {ok:false,error:'千问页面找不到「参考图」入口，请确认已登录且处于 AI 生图模式'};}" +
     "b.click();return {ok:true,clicked:true};" +
   "})()";
 }
@@ -3061,6 +3066,9 @@ function qwenSubmitScript(expectFiles, timeoutMs) {
     "const sleep=ms=>new Promise(r=>setTimeout(r,ms));" +
     "const txt=()=>document.body?document.body.innerText:'';" +
     "if(/扫码登录|手机号登录|一键登录|验证码登录|登录后继续/.test(txt()))return {ok:false,error:'千问网页版未登录：请在带调试端口的 Edge 里登录 qianwen.com'};" +
+    // 2.7.5：账号未开通图生图权益时「参考图」是 disabled，参考图根本进不去，
+    // 这里再兜一层，避免 fileScript 被绕过时把"没上传成功"误报成出图失败。
+    "if(E>0){var rb=Array.prototype.slice.call(document.querySelectorAll('button,[role=button]')).find(function(e){return (e.getAttribute('aria-label')||'')==='参考图';});if(rb&&rb.disabled)return {ok:false,error:'千问当前禁用了参考图上传：「参考图」按钮为禁用状态（常见于账号未开通图生图/会员权益）。请改用纯文生图，或在千问页面开通后再试'};}" +
     // 页面在 change 后会立刻消费并清空 input.files，不能靠它判断注入成功；
     // CDP setFileInputFiles 返回成功即视为已上传，这里只给页面时间渲染附件。
     "if(E>0)await sleep(1200);" +
