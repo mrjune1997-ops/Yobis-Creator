@@ -23,8 +23,8 @@ function check(name, cond, detail) {
 }
 
 console.log('== 1. 全局配置/版本号 ==');
-check('版本 2.12.0', /var PLUGIN_VERSION = "2\.12\.0"/.test(src));
-check('BUILD 已更新', /var BUILD = "2026-12-10 11:50"/.test(src));
+check('版本 2.13.0', /var PLUGIN_VERSION = "2\.13\.0"/.test(src));
+check('BUILD 已更新', /var BUILD = "2026-12-10 11:55"/.test(src));
 check('index.html 有 qwen_web option',
   /<option value="qwen_web">千问 网页版<\/option>/.test(fs.readFileSync(path.join(__dirname, '../cep/com.yobis.creator/index.html'), 'utf8')));
 check('index.html 有 gemini_web option',
@@ -136,11 +136,21 @@ vm.runInNewContext(grab('isWebChannel') + '\n' + grab('isPanelApiChannel') + '\n
 check('chatgpt/ark/qwen 走本机服务', ['chatgpt', 'ark', 'qwen'].every(function (p) { return box7.src(p) === 'service'; }));
 check('网页渠道走面板渲染', ['doubao_web', 'qwen_web', 'gemini_web', 'jimeng_web', 'lovart_web'].every(function (p) { return box7.src(p) === 'web'; }));
 check('gemini_api 走面板 API', box7.src('gemini_api') === 'panel-api');
-check('网页渠道与 Gemini API 不请求服务', /if \(source !== "service"\) \{ renderPanelModels/.test(src));
+check('网页渠道与 Gemini API 不请求服务', /if \(source !== "service"\) \{[\s\S]{0,220}renderPanelModels/.test(src));
 check('错误分支必须清空下拉（否则残留上个渠道模型）', /var empty = document\.createElement/.test(src) && /暂时无法读取该通道的模型列表/.test(src));
 check('网页渠道说明不编造模型名', /网页端当前模型（由网站决定）/.test(src) && /function webModelNote\(name\)/.test(src));
 check('Gemini API 显示本地配置模型', /gemini-api\.json 里改 model 字段/.test(src));
 check('模型选择按渠道隔离存储', /"yobis\.cep\.model\." \+ selectedProvider\(\)/.test(src));
+
+console.log('\n== 5f. 即梦网页模型读取（只读）==');
+const jimengProbe = grab('jimengModelProbeScript');
+check('探测用前缀匹配（class 带哈希后缀）', /\[class\*=\\?"model-label/.test(jimengProbe) && /\[class\*=\\?"model-row/.test(jimengProbe));
+check('探测只读、不点击页面', !/click\(\)/.test(jimengProbe));
+check('探测读取当前模型与已选标记', /current:cur/.test(jimengProbe) && /selected/.test(jimengProbe));
+check('存在 webModelProbe 且仅即梦可读', /function webModelProbe\(provider, done\)/.test(src) && /provider !== "jimeng_web"/.test(src));
+check('异步探测复核渠道再改 UI', /if \(selectedProvider\(\) !== provider\) return;/.test(src));
+check('网页渠道已接入异步探测', /if \(source === "web"\) probeWebModels\(select, provider\)/.test(src));
+check('探测项 value 留空（面板不替用户切换）', /current\.value = "";/.test(src) && /option\.value = "";/.test(src));
 
 console.log('\n== 5b. 通用自适应脚本（即梦 / Lovart）==');
 const box6 = {};

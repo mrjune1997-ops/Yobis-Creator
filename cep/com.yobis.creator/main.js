@@ -13,8 +13,8 @@ function bind(id, event, handler) {
 }
 
 // 每次改动脚本都更新时间，便于确认面板是否真的加载了新代码
-var BUILD = "2026-12-10 11:50";
-var PLUGIN_VERSION = "2.12.0";
+var BUILD = "2026-12-10 11:55";
+var PLUGIN_VERSION = "2.13.0";
 var SESSION_ID = createSessionId();
 var lastCleanup = null;
 var currentXhr = null;
@@ -505,13 +505,81 @@ function renderPanelModels(select, provider, source) {
   $("modelNote").textContent = webModelNote(provider);
 }
 
+// 即梦的模型选择器 class 带哈希后缀（model-label-zZCLJy / model-row-OGkrDE），
+// 改版会变，所以一律用前缀匹配。只读：不展开下拉、不点击，避免干扰用户正在操作的页面。
+function jimengModelProbeScript() {
+  return "(function(){" +
+    "var cur=document.querySelector('span[class*=\"model-label\"]');" +
+    "var rows=Array.prototype.slice.call(document.querySelectorAll('div[class*=\"model-row\"]'));" +
+    "var list=[];" +
+    "for(var i=0;i<rows.length;i++){" +
+      "var name=rows[i].querySelector('span[class*=\"name-\"]');" +
+      "if(!name)continue;" +
+      "var btn=rows[i].querySelector('button');" +
+      "list.push({name:(name.textContent||'').trim(),selected:!!(btn&&/selected/.test(String(btn.className||'')))});" +
+    "}" +
+    "return {ok:!!cur,current:cur?(cur.textContent||'').trim():'',models:list};" +
+  "})()";
+}
+
+// 读网页当前模型：目前只有即梦的模型选择器可读，其余渠道页面没有可靠标识。
+function webModelProbe(provider, done) {
+  if (provider !== "jimeng_web") { done(null); return; }
+  cdpListPages(function (err, pages) {
+    if (err) { done(null); return; }
+    var target = null;
+    for (var i = 0; i < pages.length; i++) {
+      if (/jimeng\.jianying\.com/i.test(pages[i].url || "")) { target = pages[i]; break; }
+    }
+    if (!target) { done(null); return; }
+    cdpEvaluate(target.webSocketDebuggerUrl, jimengModelProbeScript(), 12000, function (evalErr, value) {
+      if (evalErr || !value || !value.ok) { done(null); return; }
+      done(value);
+    });
+  });
+}
+
+// 探测是异步的：期间用户可能已切走渠道，必须复核后再改 UI。
+// 所有选项 value 留空：面板不替用户切换模型，出图也不传模型参数。
+function probeWebModels(select, provider) {
+  webModelProbe(provider, function (info) {
+    if (!info || !info.current) return;
+    if (selectedProvider() !== provider) return;
+    while (select.firstChild) select.removeChild(select.firstChild);
+    var current = document.createElement("option");
+    current.value = "";
+    current.textContent = info.current + "（网页端当前模型）";
+    select.appendChild(current);
+    var seen = {};
+    seen[info.current] = true;
+    for (var i = 0; i < info.models.length; i++) {
+      var name = info.models[i].name;
+      if (!name || seen[name]) continue;
+      seen[name] = true;
+      var option = document.createElement("option");
+      option.value = "";
+      option.textContent = name;
+      select.appendChild(option);
+    }
+    select.disabled = true;
+    $("modelNote").textContent = webModelNote(provider) +
+      "已读到当前模型：" + info.current +
+      (select.children.length > 1 ? "；下拉里另有 " + (select.children.length - 1) + " 个可选模型。" : "。") +
+      "面板只读展示，切换请在网页里点。";
+  });
+}
+
 function refreshModels() {
   var select = $("modelSelect");
   if (!select) return;
   var provider = selectedProvider();
   var source = channelModelSource(provider);
   // 网页渠道与 Gemini API 不走本机服务：服务不认识它们，会返回 400/502。
-  if (source !== "service") { renderPanelModels(select, provider, source); return; }
+  if (source !== "service") {
+    renderPanelModels(select, provider, source);
+    if (source === "web") probeWebModels(select, provider);
+    return;
+  }
   if (!configKey()) return;
   select.disabled = false;
   xhrJson("GET", serviceUrl("/providers/models", false) + "&provider=" + encodeURIComponent(provider), {}, null, function (err, data) {
