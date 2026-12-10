@@ -13,8 +13,8 @@ function bind(id, event, handler) {
 }
 
 // 每次改动脚本都更新时间，便于确认面板是否真的加载了新代码
-var BUILD = "2026-12-10 11:25";
-var PLUGIN_VERSION = "2.10.0";
+var BUILD = "2026-12-10 11:35";
+var PLUGIN_VERSION = "2.11.0";
 var SESSION_ID = createSessionId();
 var lastCleanup = null;
 var currentXhr = null;
@@ -1419,6 +1419,74 @@ function chatgptSessionScript() {
   "})()";
 }
 
+// 登录态诊断（纯函数，便于单测）：读不到 accessToken 时，只看 cookie 名与过期时间
+// 就能分清三种情况，避免只报一句笼统的「尚未登录」让人反复重试。
+//   never   —— 这个调试窗口从没登录过（常见于账号其实登录在日常 Edge 里）
+//   revoked —— 登录痕迹还在但 session-token 没了：会话被 OpenAI 服务端终止
+//   stale   —— session-token 还在（未过期）但服务端不再返回 accessToken：被吊销
+//   expired —— session-token 已过期
+// cookies 来自 CDP Storage.getCookies；只用名称与过期时间，不读值、不外泄。
+function chatgptLoginDiagnosis(cookies, nowSec) {
+  var names = {};
+  var list = cookies || [];
+  for (var i = 0; i < list.length; i++) {
+    var c = list[i] || {};
+    if (!/chatgpt\.com|openai\.com/i.test(String(c.domain || ""))) continue;
+    var n = String(c.name || "");
+    if (n && !names[n]) names[n] = c;
+  }
+  var find = function (re) {
+    for (var k in names) { if (re.test(k)) return names[k]; }
+    return null;
+  };
+  var session = find(/^__Secure-next-auth\.session-token/);   // 登录态核心，可能分片
+  var manifest = find(/^__Host-unified_session_manifest$/);   // 登录过的痕迹
+  var account = find(/^_account$/);
+  var csrf = find(/^__Host-next-auth\.csrf-token$/);          // 未登录也会种
+  if (session) {
+    var exp = Number(session.expires) || 0;
+    if (exp > 0 && exp < nowSec) {
+      return {
+        code: "expired",
+        title: "登录凭证已过期",
+        detail: "session-token 已于 " + renewFmtExp(exp) + " 过期，重新登录一次即可。"
+      };
+    }
+    return {
+      code: "stale",
+      title: "凭证还在但服务端不认",
+      detail: "session-token 未过期，但 /api/auth/session 不再返回 accessToken，通常是被 OpenAI 吊销。请在该窗口退出登录 → 重新登录后再点一次。"
+    };
+  }
+  if (manifest || account) {
+    return {
+      code: "revoked",
+      title: "会话被服务端终止",
+      detail: "登录痕迹（unified_session_manifest / _account）还在，但 session-token 已消失——不是本地过期，是 OpenAI 终止了这个会话。常见诱因：同一账号被服务端高频调用触发风控、账号在别处重登或改密码。建议：重新登录后先暂停该账号的服务调用，观察是否还会被踢。"
+    };
+  }
+  if (csrf) {
+    return {
+      code: "never",
+      title: "这个调试窗口从未登录",
+      detail: "只有未登录也会种的 csrf-token。请确认登录的是带调试端口的那个 Edge 窗口（不是日常浏览器）；可在该窗口访问 http://127.0.0.1:9222/json/list 确认页面列表。"
+    };
+  }
+  return {
+    code: "unknown",
+    title: "读不到任何 ChatGPT cookie",
+    detail: "该页面可能不是 chatgpt.com，或 cookie 已被清理。请在调试窗口打开 chatgpt.com 并登录一次。"
+  };
+}
+
+// 诊断要读 httpOnly 的 session-token，页面 JS 读不到，必须走 CDP Storage.getCookies。
+function diagnoseChatgptLogin(wsUrl, done) {
+  cdpCommands(wsUrl, [{ method: "Storage.getCookies", params: {} }], 12000, function (err, results) {
+    var cookies = (!err && results && results[0] && results[0].cookies) ? results[0].cookies : [];
+    done(chatgptLoginDiagnosis(cookies, Math.floor(new Date().getTime() / 1000)));
+  });
+}
+
 function findChatgptPage(pages) {
   for (var i = 0; i < pages.length; i++) {
     if (/^https:\/\/(chatgpt\.com|chat\.openai\.com)\//i.test(String(pages[i].url || ""))) return pages[i];
@@ -1521,7 +1589,11 @@ function renewAccountToken() {
           window.setTimeout(function () { readSession(page, attempt + 1); }, 2000);
           return;
         }
-        finish(new Error("网页版浏览器尚未登录 ChatGPT（未取到 accessToken），请在该窗口打开并登录一次 chatgpt.com 后重试"));
+        // 重试耗尽：先做登录态诊断，区分「从未登录 / 会话被服务端终止 / 凭证过期」，
+        // 而不是只报一句笼统的「尚未登录」让人反复重试。
+        diagnoseChatgptLogin(page.webSocketDebuggerUrl, function (diag) {
+          finish(new Error("读取不到 ChatGPT 凭证 · " + diag.title + "：" + diag.detail));
+        });
         return;
       }
       submit(value);

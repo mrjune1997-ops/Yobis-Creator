@@ -23,8 +23,8 @@ function check(name, cond, detail) {
 }
 
 console.log('== 1. 全局配置/版本号 ==');
-check('版本 2.10.0', /var PLUGIN_VERSION = "2\.10\.0"/.test(src));
-check('BUILD 已更新', /var BUILD = "2026-12-10 11:25"/.test(src));
+check('版本 2.11.0', /var PLUGIN_VERSION = "2\.11\.0"/.test(src));
+check('BUILD 已更新', /var BUILD = "2026-12-10 11:35"/.test(src));
 check('index.html 有 qwen_web option',
   /<option value="qwen_web">千问 网页版<\/option>/.test(fs.readFileSync(path.join(__dirname, '../cep/com.yobis.creator/index.html'), 'utf8')));
 check('index.html 有 gemini_web option',
