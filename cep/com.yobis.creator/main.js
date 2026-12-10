@@ -13,8 +13,8 @@ function bind(id, event, handler) {
 }
 
 // 每次改动脚本都更新时间，便于确认面板是否真的加载了新代码
-var BUILD = "2026-12-10 13:20";
-var PLUGIN_VERSION = "2.14.0";
+var BUILD = "2026-12-10 13:45";
+var PLUGIN_VERSION = "2.15.0";
 var SESSION_ID = createSessionId();
 var lastCleanup = null;
 var currentXhr = null;
@@ -3355,6 +3355,21 @@ function doubaoFocusScript() {
   "})()";
 }
 
+// 读回输入框文字：CDP Input.insertText 报成功不等于文字真的进了 ProseMirror，
+// 写完必须校验一次，否则会出现「命令成功但输入框是空的」这种静默失败。
+function doubaoReadScript() {
+  return "(function(){" +
+    "var eds=Array.prototype.slice.call(document.querySelectorAll('[contenteditable=\"true\"],textarea'))" +
+      ".filter(function(e){return e.offsetWidth||e.offsetHeight;});" +
+    "if(!eds.length)return {ok:false,error:'找不到豆包输入框：页面可能没加载完'};" +
+    "eds.sort(function(a,b){return (b.offsetHeight*b.offsetWidth)-(a.offsetHeight*a.offsetWidth);});" +
+    "var ed=eds[0];" +
+    "var text=((ed.value!==undefined?ed.value:ed.innerText)||'').trim();" +
+    "if(!text)return {ok:false,error:'提示词没能写进豆包输入框'};" +
+    "return {ok:true,text:text};" +
+  "})()";
+}
+
 function doubaoSubmitScript(expectFiles, timeoutMs) {
   return "(async () => {" +
     "const E=" + Number(expectFiles || 0) + ";" +
@@ -3447,26 +3462,26 @@ function runDoubaoWebMulti(names, prompt, count, afterImages) {
           afterImages(new Error((focus && focus.error) || "找不到豆包输入框，请确认页面已加载"));
           return;
         }
-        // 真正的文字走 CDP 输入通道：只有它能让新版豆包的发送按钮变成可点
+        // 真正的文字走 CDP 输入通道：只有它能让新版豆包的发送按钮变成可点。
+        // 豆包是 ProseMirror，固定用 Input.insertText——这里不要引入 cfg 分支：
+        // runDoubaoWebMulti 不是配置化引擎，函数内没有 cfg，之前误加的
+        // `cfg.inputMode` 会抛 ReferenceError，导致「图片已上传但文字写不进去」。
         var finalText = withTransparent(prompt);
-        function goSubmit(typeErr, typed) {
+        cdpCommands(wsUrl, [
+          { method: "Input.insertText", params: { text: finalText } }
+        ], 15000, function (typeErr) {
           if (typeErr) { cleanup(); afterImages(typeErr); return; }
-          if (typed && typed.ok === false) {
-            cleanup();
-            afterImages(new Error(typed.error || "提示词没能写进输入框"));
-            return;
-          }
-          submit();
-        }
-        if (cfg.inputMode === "exec") {
-          // 千问 Slate：页面内 execCommand 写入（CDP Input.insertText 无效）
-          cdpEvaluate(wsUrl, cfg.inputScript ? cfg.inputScript(finalText) : "", 15000, goSubmit);
-        } else {
-          // 豆包 ProseMirror / Gemini Quill：浏览器级真输入
-          cdpCommands(wsUrl, [
-            { method: "Input.insertText", params: { text: finalText } }
-          ], 15000, function (typeErr) { goSubmit(typeErr, null); });
-        }
+          // 写完读回 DOM 校验：CDP 报成功不等于文字真的进了编辑器。
+          cdpEvaluate(wsUrl, doubaoReadScript(), 12000, function (readErr, read) {
+            if (readErr) { cleanup(); afterImages(readErr); return; }
+            if (!read || !read.ok || !read.text) {
+              cleanup();
+              afterImages(new Error((read && read.error) || "提示词没能写进豆包输入框"));
+              return;
+            }
+            submit();
+          });
+        });
       });
     }
 

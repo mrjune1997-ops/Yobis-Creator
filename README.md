@@ -3,9 +3,11 @@
 Photoshop 图片生成面板：调用本机图片服务或网页版生图渠道，把结果写成
 Photoshop 图层。支持文生图、图生图、参考图、选区贴合与蒙版、AI 分层。
 
-**当前版本：**2.14.0 尺寸控制点（参考即梦 / Lovart 交互）**：文生图与工坊的尺寸区改成「可拖拽画布框 + 8 个控制点 + 11 个预设点选」。数据源仍是原有的 `<select>`，控制点只做双向绑定——拖控制点或点预设都写回 select 再走统一刷新，因此切换渠道 / 模型 / 清晰度 / 参考图后，控制点位置、预设选中态、像素读数必然同步，不存在第二份状态。比例收敛到分子 ≤ 64、分母 ≤ 32；`auto` 或缺少画布/参考图时显示虚线占位并隐藏控制点。新增 `size-pad.test.cjs`（57 PASS）。
+**当前版本：**2.15.0 修复豆包直连文字写不进去**：`runDoubaoWebMulti` 里误用未定义的 `cfg`（抛 `ReferenceError` 打断流程且无提示），表现为「图片已上传但文字写不进去」。改为固定走 CDP `Input.insertText`，并新增 `doubaoReadScript()` 写后读回校验。`web-channels.test.cjs` 167 PASS。
 
-2.14.0**
+**2.15.0 尺寸控制点（参考即梦 / Lovart 交互）**：文生图与工坊的尺寸区改成「可拖拽画布框 + 8 个控制点 + 11 个预设点选」。数据源仍是原有的 `<select>`，控制点只做双向绑定——拖控制点或点预设都写回 select 再走统一刷新，因此切换渠道 / 模型 / 清晰度 / 参考图后，控制点位置、预设选中态、像素读数必然同步，不存在第二份状态。比例收敛到分子 ≤ 64、分母 ≤ 32；`auto` 或缺少画布/参考图时显示虚线占位并隐藏控制点。新增 `size-pad.test.cjs`（57 PASS）。
+
+2.15.0**
 
 > ⚠️ **请先读许可**：本项目为「源码公开的自定义许可」，**仅限个人非商业
 > 使用，禁止逆向工程与二次开发，永久免费**。它不是 OSI 开源许可证。
@@ -24,13 +26,13 @@ open-source/
 ├── README.md               本文件
 ├── .gitignore              排除一切凭据与二进制
 ├── .github/                Issue / PR 模板
-├── cep/com.yobis.creator/  CEP 面板源码（2.14.0）
+├── cep/com.yobis.creator/  CEP 面板源码（2.15.0）
 │   ├── main.js             面板逻辑、CDP 网页渠道引擎
 │   ├── index.html / style.css
 │   ├── host.jsx            ExtendScript 宿主端
 │   ├── cdp-bridge.ps1      无 Node 时的 PowerShell 桥接
 │   ├── icons/              图标
-│   └── CSXS/manifest.xml   CEP 清单（版本 2.14.0）
+│   └── CSXS/manifest.xml   CEP 清单（版本 2.15.0）
 ├── uxp/                    UXP 插件源码
 ├── tests/                  静态与真机测试（不消耗额度）
 └── docs/
@@ -72,7 +74,7 @@ cd Yobis-Creator
 
 > 本仓库只包含可公开的源码与示例配置，**不含**本机图片服务 EXE、一键安装脚本、
 > 真实账号、Token、Cookie、API Key 或运行数据。需要一键安装包（含服务程序与
-> 启动脚本）时，请向作者获取 `YOBIS-Creator-CEP-v2.14.0-Jerry.zip`。
+> 启动脚本）时，请向作者获取 `YOBIS-Creator-CEP-v2.15.0-Jerry.zip`。
 
 ---
 
@@ -107,7 +109,7 @@ cd Yobis-Creator
 5. 在 Photoshop 菜单打开：**窗口 → 扩展功能 → YOBIS Creator**  
    英文版为 **Window → Extensions → YOBIS Creator**。
 
-> 如果你拿到的是一键安装包 `YOBIS-Creator-CEP-v2.14.0-Jerry.zip`，解压后双击
+> 如果你拿到的是一键安装包 `YOBIS-Creator-CEP-v2.15.0-Jerry.zip`，解压后双击
 > `install-cep.cmd` 会自动完成复制与注册表开关；随后仍需完全退出 Photoshop 再打开。
 
 ### 方式 B：UXP 源码（可选，需要 Adobe ID）

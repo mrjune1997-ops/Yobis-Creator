@@ -23,8 +23,8 @@ function check(name, cond, detail) {
 }
 
 console.log('== 1. 全局配置/版本号 ==');
-check('版本 2.14.0', /var PLUGIN_VERSION = "2\.14\.0"/.test(src));
-check('BUILD 已更新', /var BUILD = "2026-12-10 13:20"/.test(src));
+check('版本 2.15.0', /var PLUGIN_VERSION = "2\.15\.0"/.test(src));
+check('BUILD 已更新', /var BUILD = "2026-12-10 13:45"/.test(src));
 check('index.html 有 qwen_web option',
   /<option value="qwen_web">千问 网页版<\/option>/.test(fs.readFileSync(path.join(__dirname, '../cep/com.yobis.creator/index.html'), 'utf8')));
 check('index.html 有 gemini_web option',
@@ -283,6 +283,32 @@ check('无 CRCRLF 损坏', !/\r\r\n/.test(fs.readFileSync(SRC_PATH, 'utf8')));
 const bridgeSrc = fs.readFileSync(path.join(__dirname, '../cep/com.yobis.creator/cdp-bridge.ps1'), 'utf8');
 check('桥接 nodeId 用 $null 判断（不再吞掉 0）', /\$null -ne \$result\.nodeId/.test(bridgeSrc));
 check('桥接宏无法解析时给明确错误', /CDP node macro/.test(bridgeSrc));
+
+console.log('\n== 10. 豆包直连输入链路（2.15.0 修复）==');
+// 回归：runDoubaoWebMulti 里曾误用未定义的 cfg，导致「图片上传成功但文字写不进去」。
+// 表现为 ReferenceError 打断流程，且没有任何错误提示。
+(function () {
+  const s = src.indexOf('function runDoubaoWebMulti(');
+  let e = s + 1;
+  const L = src.split('\n');
+  const si = L.findIndex(function (l) { return /function runDoubaoWebMulti/.test(l); });
+  let ei = si + 1;
+  while (ei < L.length && !/^(function |\/\/ CDP 的 Runtime)/.test(L[ei])) ei++;
+  const body = L.slice(si, ei);
+  const codeCfg = body.filter(function (l) { return /\bcfg\b/.test(l) && !/^\s*\/\//.test(l); });
+  check('runDoubaoWebMulti 内无 cfg 代码引用', codeCfg.length === 0,
+    codeCfg.length ? '仍有: ' + codeCfg.join(' | ') : '');
+  check('豆包固定用 Input.insertText',
+    /\{ method: "Input\.insertText", params: \{ text: finalText \} \}/.test(body.join('\n')));
+  check('写完文字后读回校验', /doubaoReadScript\(\)/.test(body.join('\n')));
+  check('新增 doubaoReadScript', /function doubaoReadScript\(\)/.test(src));
+  check('读回失败给明确报错', /提示词没能写进豆包输入框/.test(src));
+  // 页面脚本可编译
+  const rs = new Function('return ' + grab('doubaoReadScript'))()();
+  let compiled = true;
+  try { new Function(rs); } catch (err) { compiled = false; }
+  check('doubaoReadScript 语法可编译', compiled);
+})();
 
 console.log('\n结果: ' + pass + ' PASS, ' + fail + ' FAIL');
 process.exit(fail ? 1 : 0);
