@@ -13,8 +13,8 @@ function bind(id, event, handler) {
 }
 
 // 每次改动脚本都更新时间，便于确认面板是否真的加载了新代码
-var BUILD = "2026-12-10 13:45";
-var PLUGIN_VERSION = "2.15.0";
+var BUILD = "2026-12-10 17:30";
+var PLUGIN_VERSION = "2.16.0";
 var SESSION_ID = createSessionId();
 var lastCleanup = null;
 var currentXhr = null;
@@ -3738,6 +3738,36 @@ function genericSubmitScript(expectFiles, timeoutMs, hint) {
   "})()";
 }
 
+// 即梦专属提交脚本：发送按钮是 data-testid="dreamina.generator.submit"，
+// 不能用通用脚本的文本匹配——页面上还有工具栏里的另一个"生成"按钮会干扰 pick()。
+function jimengSubmitScript(expectFiles, timeoutMs) {
+  return "(async () => {" +
+    "const E=" + Number(expectFiles || 0) + ";" +
+    "const T=" + Number(timeoutMs || 180000) + ";" +
+    "const sleep=ms=>new Promise(r=>setTimeout(r,ms));" +
+    "const txt=()=>document.body?document.body.innerText:'';" +
+    "if(/扫码登录|请登录|登录后继续/i.test(txt().slice(0,600)))return {ok:false,error:'即梦未登录：请在带调试端口的浏览器里登录 jimeng.jianying.com'};" +
+    "if(E>0)await sleep(1200);" +
+    "const cands=()=>Array.prototype.slice.call(document.querySelectorAll('[contenteditable=\"true\"],textarea')).filter(e=>(e.offsetWidth||e.offsetHeight)&&!e.disabled);" +
+    "let ed=null;for(let i=0;i<40;i++){const c=cands();if(c.length){c.sort((a,b)=>(b.offsetHeight*b.offsetWidth)-(a.offsetHeight*a.offsetWidth));ed=c[0];break;}await sleep(400);}" +
+    "if(!ed)return {ok:false,error:'找不到输入框：请确认已在浏览器打开即梦「图片生成」页面'};" +
+    "const read=()=>(ed.value!==undefined?ed.value:(ed.innerText||ed.textContent||'')).trim();" +
+    "const typed=read();if(!typed)return {ok:false,error:'提示词没能写进即梦输入框'};" +
+    "const before=new Set(Array.prototype.slice.call(document.images).map(i=>i.currentSrc||i.src||''));" +
+    // 专属发送按钮：data-testid="dreamina.generator.submit"
+    "const findSend=()=>{const b=document.querySelector('[data-testid=\"dreamina.generator.submit\"]');if(b&&!b.disabled)return b;return null;};" +
+    "let s=findSend();" +
+    "if(s)s.click();" +
+    "let submitted=false;for(let i=0;i<20;i++){await sleep(500);if(read()!==typed){submitted=true;break;}if(!s){s=findSend();if(s){s.click();}}}" +
+    "if(!submitted)return {ok:false,error:'提示词没有发出去：发送按钮不可用或输入框未清空'};" +
+    "const isResult=i=>{const src=i.currentSrc||i.src||'';if(!src||before.has(src))return false;if(!/^(https?:|blob:|data:image\\/)/i.test(src))return false;if(/logo|icon|avatar|sprite|preview-image/i.test(src+(i.className||'')))return false;if(i.naturalWidth<256||i.naturalHeight<256)return false;if(/skeleton|placeholder|loading/i.test((i.className||'')+' '+((i.parentElement&&i.parentElement.className)||'')))return false;return true;};" +
+    "const toData=i=>{const src=i.currentSrc||i.src||'';if(/^data:image\\//i.test(src))return src;const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const x=c.getContext('2d');x.drawImage(i,0,0);return c.toDataURL('image/jpeg',0.95);};" +
+    "const end=Date.now()+T;let thinking=false;" +
+    "while(Date.now()<end){await sleep(1500);if(/生成中|正在生成|排队中|thinking|generating|creating/i.test(txt()))thinking=true;const imgs=Array.prototype.slice.call(document.images).filter(isResult);if(imgs.length){const out=[];for(const im of imgs.slice(-6)){try{out.push(toData(im));}catch(e){}}if(out.length)return {ok:true,images:out};}if(/生成失败|内容不合规|无法生成|次数已用完|积分不足|quota|rate limit/i.test(txt()))return {ok:false,error:'即梦拒绝了这次生成（可能积分不足或内容不合规）'};}" +
+    "return {ok:false,error:'等待出图超时'+(thinking?'（页面仍在生成，可稍后重试）':'（没有检测到生成动作）')};" +
+  "})()";
+}
+
 // 注册表：每个渠道声明页面 URL 匹配、未打开提示、以及三段页面脚本构造函数。
 var WEB_CHANNELS = {
   qwen_web: {
@@ -3772,22 +3802,28 @@ var WEB_CHANNELS = {
         "if(a){a.click();return {ok:true,clicked:true};}return {ok:true,note:'未找到 /images 入口，继续用当前对话页'};})()";
     }
   },
-  // 即梦 / Lovart：尚未做真机 DOM 校准，先用通用自适应脚本接入。
-  // 站点专属选择器（编辑器、发送按钮、结果图容器）待真机校准后替换。
+  // 即梦：真机校准后的专属脚本。
+  // 发送按钮是 data-testid="dreamina.generator.submit"（aria-label="生成"），
+  // 但页面上还有工具栏里的另一个"生成"按钮，通用脚本的 pick() 用 .pop() 可能点错。
+  // 参考图上传入口与通用脚本不同（没有标准 input[type=file]），暂不支持带参考图。
   jimeng_web: {
     label: "即梦 网页版",
     urlRe: /jimeng\.jianying\.com/i,
     noPage: "浏览器里没有打开即梦页面：请先点「启动网页版浏览器」，在 Edge 里登录 jimeng.jianying.com 并进入「图片生成」页面",
     focus: genericFocusScript,
-    inputMode: "auto",              // 先 CDP 真输入，写不进 DOM 再回退 execCommand
+    inputMode: "auto",
     inputScript: genericInputScript,
     readScript: genericReadScript,
     fileScript: genericFileScript,
     fileSelector: 'input[data-yobis-upload="1"]',
     submit: function (expectFiles, timeoutMs) {
-      return genericSubmitScript(expectFiles, timeoutMs, "即梦「图片生成」页面");
+      return jimengSubmitScript(expectFiles, timeoutMs);
     },
-    mode: function () { return "(function(){return {ok:true};})()"; }
+    // 即梦的生图入口在 /ai-tool/home/?type=image；URL 不含 type=image 说明不在生图页。
+    mode: function () {
+      return "(function(){if(/[?&]type=image/.test(location.search))return {ok:true};" +
+        "return {ok:false,error:'即梦页面不在图片生成模式：请在浏览器打开 jimeng.jianying.com/ai-tool/home/?type=image'};})()";
+    }
   },
   lovart_web: {
     label: "Lovart 网页版",

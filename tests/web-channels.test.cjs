@@ -23,8 +23,8 @@ function check(name, cond, detail) {
 }
 
 console.log('== 1. 全局配置/版本号 ==');
-check('版本 2.15.0', /var PLUGIN_VERSION = "2\.15\.0"/.test(src));
-check('BUILD 已更新', /var BUILD = "2026-12-10 13:45"/.test(src));
+check('版本 2.16.0', /var PLUGIN_VERSION = "2\.16\.0"/.test(src));
+check('BUILD 已更新', /var BUILD = "2026-12-10 17:30"/.test(src));
 check('index.html 有 qwen_web option',
   /<option value="qwen_web">千问 网页版<\/option>/.test(fs.readFileSync(path.join(__dirname, '../cep/com.yobis.creator/index.html'), 'utf8')));
 check('index.html 有 gemini_web option',
@@ -236,7 +236,7 @@ check('通用引擎支持 auto 输入（真输入后校验回退）', /cfg\.inpu
 check('新渠道文案不依赖服务 providers', /即梦网页版：直连浏览器/.test(src) && /Lovart 网页版：直连浏览器/.test(src));
 check('通用引擎先准备上传入口再注入参考图', /cfg\.fileScript \? cfg\.fileScript\(\) : ""/.test(src));
 check('参考图逐张注入', /var one = \[files\[idx\+\+\]\]/.test(src));
-check('新渠道不再用 input.files 判断上传成功', (src.match(/if\(E>0\)await sleep\(1200\);/g) || []).length === 3);
+check('新渠道不再用 input.files 判断上传成功', (src.match(/if\(E>0\)await sleep\(1200\);/g) || []).length === 4);
 
 console.log('\n== 8. 网页版渠道网络检测（面板侧 CDP）==');
 check('存在 runWebChannelNetworkCheck', /function runWebChannelNetworkCheck\(provider, out\)/.test(src));
@@ -310,5 +310,20 @@ console.log('\n== 10. 豆包直连输入链路（2.15.0 修复）==');
   check('doubaoReadScript 语法可编译', compiled);
 })();
 
+
+console.log('\n== 11. 即梦专属 mode + submit（2.16.0 修复）==');
+check('即梦 mode 检查 URL type=image', /\[\?&\]type=image/.test(src));
+check('即梦有专属 jimengSubmitScript', /function jimengSubmitScript\(/.test(src));
+check('即梦 submit 用 data-testid=dreamina.generator.submit', /data-testid=\"dreamina\.generator\.submit\"/.test(src));
+check('即梦 mode 不再无条件 {ok:true}', !/jimeng_web:[\s\S]{0,600}mode: function \(\) \{ return "\(function\(\)\{return \{ok:true\};\}\)\(\)/.test(src));
+// 编译检查
+(function() {
+  const s = src.indexOf('function jimengSubmitScript(');
+  const e = src.indexOf('\n}\n', s) + 3;
+  const f = new Function('return ' + src.slice(s, e))();
+  const script = f(0, 1000);
+  let ok = true; try { new Function(script); } catch(err) { ok = false; }
+  check('jimengSubmitScript 语法可编译', ok);
+})();
 console.log('\n结果: ' + pass + ' PASS, ' + fail + ' FAIL');
 process.exit(fail ? 1 : 0);
