@@ -13,8 +13,8 @@ function bind(id, event, handler) {
 }
 
 // 每次改动脚本都更新时间，便于确认面板是否真的加载了新代码
-var BUILD = "2026-12-07 11:55";
-var PLUGIN_VERSION = "2.7.5";
+var BUILD = "2026-12-10 11:10";
+var PLUGIN_VERSION = "2.8.0";
 var SESSION_ID = createSessionId();
 var lastCleanup = null;
 var currentXhr = null;
@@ -1028,6 +1028,14 @@ function providerNoteText(list, name) {
   for (var i = 0; i < list.length; i++) {
     if (list[i].name === name) { info = list[i]; break; }
   }
+  // 即梦 / Lovart 是面板侧新渠道，本机服务的 /providers 不认识它们，必须在
+  // 「找不到 info」之前先给文案，否则会误报「无法识别当前通道」。
+  if (name === "jimeng_web") {
+    return "即梦网页版：直连浏览器在 jimeng.jianying.com 完成生图（国内可直连）。请先点「启动网页版浏览器」，在 Edge 里登录一次并进入「图片生成」页面；比例 / 清晰度 / 张数会写进提示词。免费层输出带水印，消耗积分。";
+  }
+  if (name === "lovart_web") {
+    return "Lovart 网页版：直连浏览器在 lovart.ai 的 ChatCanvas 完成设计生成（需要能访问海外网络）。请先登录一次 Google 或邮箱账号；Lovart 是 Agent + 画布型产品，结果可能渲染在画布上，若抓不到图需要单独适配。";
+  }
   if (!info) return "无法识别当前通道，请重新选择。";
   if (name === "chatgpt") {
     return "ChatGPT 通道需要特殊网络环境（代理），并使用已同步账号的额度。";
@@ -1053,7 +1061,8 @@ function providerNoteText(list, name) {
 
 // 网页版渠道共用一套：不填 API Key，靠浏览器登录态；只有豆包网页版需要 HAR/cURL 会话配置。
 function isWebChannel(name) {
-  return name === "doubao_web" || name === "qwen_web" || name === "gemini_web";
+  return name === "doubao_web" || name === "qwen_web" || name === "gemini_web" ||
+    name === "jimeng_web" || name === "lovart_web";
 }
 
 function providerKeyRowVisible() {
@@ -1543,6 +1552,8 @@ function providerShortLabel(name) {
   if (name === "doubao_web") return "豆包 网页版";
   if (name === "qwen_web") return "千问 网页版";
   if (name === "gemini_web") return "Gemini 网页版";
+  if (name === "jimeng_web") return "即梦 网页版";
+  if (name === "lovart_web") return "Lovart 网页版";
   if (name === "chatgpt") return "ChatGPT";
   return name || "未知";
 }
@@ -2677,7 +2688,7 @@ function cdpListPages(done) {
       if (!target || target.type !== "page" || !target.webSocketDebuggerUrl) continue;
       var url = String(target.url || "");
       if (!/^https?:/i.test(url) || /devtools|about:blank/i.test(url)) continue;
-      if (/doubao\.com\/chat|chatgpt\.com|qwen|tongyi|qianwen\.com|gemini\.google\.com/i.test(url)) preferred.push(target);
+      if (/doubao\.com\/chat|chatgpt\.com|qwen|tongyi|qianwen\.com|gemini\.google\.com|jimeng\.jianying\.com|lovart\.ai/i.test(url)) preferred.push(target);
       else others.push(target);
     }
     var pages = preferred.concat(others).slice(0, 6);
@@ -3149,6 +3160,103 @@ function geminiSubmitScript(expectFiles, timeoutMs) {
   "})()";
 }
 
+/* ==================== 通用自适应网页渠道（即梦 / Lovart） ====================
+   这两个站点还没有做过真机 DOM 校准，所以不写死任何站点专属选择器，改用一套
+   「自适应」策略：输入框取可见且面积最大的 contenteditable / textarea；发送按钮按
+   aria-label 与文本匹配；结果图按「发送前快照 + 协议 + 尺寸 + 占位类」过滤，并在
+   页面内用 canvas 转 dataURL。站点专属选择器等真机校准后再补，流程与千问/Gemini 一致。 */
+
+// 找可见且面积最大的输入框（contenteditable 或 textarea），聚焦并全选。
+function genericFocusScript() {
+  return "(function(){" +
+    "var c=Array.prototype.slice.call(document.querySelectorAll('[contenteditable=\"true\"],textarea')).filter(function(e){return (e.offsetWidth||e.offsetHeight)&&!e.disabled&&e.getAttribute('aria-hidden')!=='true';});" +
+    "if(!c.length)return {ok:false,error:'找不到输入框：请确认已打开生图页面并已登录'};" +
+    "c.sort(function(a,b){return (b.offsetHeight*b.offsetWidth)-(a.offsetHeight*a.offsetWidth);});" +
+    "var ed=c[0];ed.focus();" +
+    "try{if(ed.tagName==='TEXTAREA'){ed.select();}else{var s=window.getSelection();s.removeAllRanges();s.selectAllChildren(ed);}}catch(e){}" +
+    "return {ok:true,tag:ed.tagName};" +
+  "})()";
+}
+
+// 读当前输入框文本：用于校验 CDP 真输入是否真的写进了 DOM。
+function genericReadScript() {
+  return "(function(){" +
+    "var c=Array.prototype.slice.call(document.querySelectorAll('[contenteditable=\"true\"],textarea')).filter(function(e){return e.offsetWidth||e.offsetHeight;});" +
+    "if(!c.length)return {ok:false,text:''};" +
+    "c.sort(function(a,b){return (b.offsetHeight*b.offsetWidth)-(a.offsetHeight*a.offsetWidth);});" +
+    "var ed=c[0];var t=(ed.value!==undefined?ed.value:(ed.innerText||ed.textContent||'')).trim();" +
+    "return {ok:t.length>0,text:t.slice(0,80)};" +
+  "})()";
+}
+
+// 输入兜底：CDP Input.insertText 写不进 DOM 时（Slate 这类编辑器）改用页面内
+// execCommand；textarea / 普通 input 直接赋值并派发 input 事件。
+function genericInputScript(text) {
+  return "(function(){" +
+    "var c=Array.prototype.slice.call(document.querySelectorAll('[contenteditable=\"true\"],textarea')).filter(function(e){return (e.offsetWidth||e.offsetHeight)&&!e.disabled;});" +
+    "if(!c.length)return {ok:false,error:'找不到输入框'};" +
+    "c.sort(function(a,b){return (b.offsetHeight*b.offsetWidth)-(a.offsetHeight*a.offsetWidth);});" +
+    "var ed=c[0];ed.focus();" +
+    "if(ed.tagName==='TEXTAREA'||ed.tagName==='INPUT'){ed.value=" + JSON.stringify(String(text)) + ";ed.dispatchEvent(new Event('input',{bubbles:true}));}" +
+    "else{try{var sel=window.getSelection();var r=document.createRange();r.selectNodeContents(ed);r.collapse(false);sel.removeAllRanges();sel.addRange(r);}catch(e){}document.execCommand('insertText',false," + JSON.stringify(String(text)) + ");ed.dispatchEvent(new Event('input',{bubbles:true}));}" +
+    "var got=(ed.value!==undefined?ed.value:(ed.innerText||ed.textContent||'')).trim();" +
+    "return {ok:got.length>0,text:got.slice(0,80)};" +
+  "})()";
+}
+
+// 参考图入口：优先复用已有 input[type=file]，否则点「参考图 / 上传图片 / 添加附件」类按钮。
+// 选中的 input 会被打上 data-yobis-upload 标记，fileSelector 用它精确定位，
+// 避免页面上存在多个 file input 时注错对象；入口被禁用时直接给明确提示。
+function genericFileScript() {
+  return "(async function(){" +
+    "var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms);});};" +
+    "var mark=function(i){if(!i)return false;try{i.setAttribute('data-yobis-upload','1');}catch(e){}return true;};" +
+    "var pick=function(){return document.querySelector('input[type=file][accept*=\"image\"]')||document.querySelector('input[type=file]');};" +
+    "var cur=pick();if(cur&&mark(cur))return {ok:true,reuse:true};" +
+    "var btns=Array.prototype.slice.call(document.querySelectorAll('button,[role=button],[role=menuitem]'));" +
+    "var hit=btns.filter(function(e){var s=(e.getAttribute('aria-label')||'')+' '+(e.textContent||'');return /参考图|添加参考|上传图片|上传文件|添加附件|upload|attach/i.test(s);});" +
+    "var usable=hit.filter(function(e){return (e.offsetWidth||e.offsetHeight)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true';});" +
+    "if(hit.length&&!usable.length)return {ok:false,error:'页面已禁用图片上传入口（按钮为禁用状态），无法注入参考图；请改用纯文生图，或在页面开通对应权益后重试'};" +
+    "var b=usable[0];" +
+    "if(b){b.click();await sleep(700);}" +
+    "var now=pick();" +
+    "if(mark(now))return {ok:true,clicked:!!b};" +
+    "return {ok:false,error:'页面里没有出现图片上传框：请确认已登录并处于生图页面'};" +
+  "})()";
+}
+
+// 提交并抓结果图：点发送 → 校验输入框已清空 → 轮询新图片 → 页面内转 dataURL。
+// hint 只用于错误文案，提示用户该打开哪个页面。
+function genericSubmitScript(expectFiles, timeoutMs, hint) {
+  var pageHint = String(hint || "生图页面");
+  return "(async () => {" +
+    "const E=" + Number(expectFiles || 0) + ";" +
+    "const T=" + Number(timeoutMs || 180000) + ";" +
+    "const sleep=ms=>new Promise(r=>setTimeout(r,ms));" +
+    "const txt=()=>document.body?document.body.innerText:'';" +
+    "if(/扫码登录|请登录|登录后继续|Sign in|Log in/i.test(txt().slice(0,600)))return {ok:false,error:'页面未登录：请在带调试端口的浏览器里登录该网站'};" +
+    "if(E>0)await sleep(1200);" +
+    "const cands=()=>Array.prototype.slice.call(document.querySelectorAll('[contenteditable=\"true\"],textarea')).filter(e=>(e.offsetWidth||e.offsetHeight)&&!e.disabled);" +
+    "let ed=null;for(let i=0;i<40;i++){const c=cands();if(c.length){c.sort((a,b)=>(b.offsetHeight*b.offsetWidth)-(a.offsetHeight*a.offsetWidth));ed=c[0];break;}await sleep(400);}" +
+    "if(!ed)return {ok:false,error:'找不到输入框：请先在浏览器打开" + pageHint + " 并确认已登录'};" +
+    "const read=()=>(ed.value!==undefined?ed.value:(ed.innerText||ed.textContent||'')).trim();" +
+    "const typed=read();if(!typed)return {ok:false,error:'提示词没能写进输入框'};" +
+    "const srcOf=i=>i.currentSrc||i.src||'';" +
+    "const before=new Set(Array.prototype.slice.call(document.images).map(srcOf));" +
+    "const isSend=b=>{const a=(b.getAttribute('aria-label')||'')+' '+(b.getAttribute('data-testid')||'')+' '+(b.textContent||'').trim();return /发送|生成|send|generate|create/i.test(a);};" +
+    "const pick=()=>Array.prototype.slice.call(document.querySelectorAll('button,[role=button]')).filter(x=>(x.offsetWidth||x.offsetHeight)&&!x.disabled&&x.getAttribute('aria-disabled')!=='true'&&isSend(x)).pop()||null;" +
+    "let s=pick();" +
+    "if(s)s.click();else{ed.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));}" +
+    "let submitted=false;for(let i=0;i<14;i++){await sleep(600);if(read()!==typed){submitted=true;break;}if(!s){const b2=pick();if(b2){s=b2;b2.click();}}}" +
+    "if(!submitted)return {ok:false,error:'提示词没有发出去：请确认发送按钮可用（未被禁用）'};" +
+    "const isResult=i=>{const src=srcOf(i);if(!src||before.has(src))return false;if(!/^(https?:|blob:|data:image\\/)/i.test(src))return false;if(/logo|icon|avatar|sprite/i.test(src))return false;if(/preview-image|small-preview-image/i.test(i.className||''))return false;if(/所上传图片|预览图|lightbox/i.test(i.alt||''))return false;if(i.naturalWidth<256||i.naturalHeight<256)return false;if(/skeleton|placeholder|loading/i.test((i.className||'')+' '+((i.parentElement&&i.parentElement.className)||'')))return false;return true;};" +
+    "const toData=i=>{const src=srcOf(i);if(/^data:image\\//i.test(src))return src;const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const x=c.getContext('2d');x.drawImage(i,0,0);return c.toDataURL('image/jpeg',0.95);};" +
+    "const end=Date.now()+T;let thinking=false;" +
+    "while(Date.now()<end){await sleep(1500);if(/生成中|正在生成|排队中|thinking|generating|creating/i.test(txt()))thinking=true;const imgs=Array.prototype.slice.call(document.images).filter(isResult);if(imgs.length){const out=[];for(const im of imgs.slice(-6)){try{out.push(toData(im));}catch(e){}}if(out.length)return {ok:true,images:out};}if(/生成失败|内容不合规|无法生成|次数已用完|积分不足|quota|rate limit/i.test(txt()))return {ok:false,error:'页面拒绝了这次生成（可能积分不足或内容不合规）'};}" +
+    "return {ok:false,error:'等待出图超时'+(thinking?'（页面仍在生成，可稍后重试）':'（没有检测到生成动作；若结果渲染在画布而非 img 上，需要单独适配）')};" +
+  "})()";
+}
+
 // 注册表：每个渠道声明页面 URL 匹配、未打开提示、以及三段页面脚本构造函数。
 var WEB_CHANNELS = {
   qwen_web: {
@@ -3182,6 +3290,38 @@ var WEB_CHANNELS = {
         "var a=Array.prototype.slice.call(document.querySelectorAll('a')).find(function(e){return (e.getAttribute('href')||'').indexOf('/images')>=0;});" +
         "if(a){a.click();return {ok:true,clicked:true};}return {ok:true,note:'未找到 /images 入口，继续用当前对话页'};})()";
     }
+  },
+  // 即梦 / Lovart：尚未做真机 DOM 校准，先用通用自适应脚本接入。
+  // 站点专属选择器（编辑器、发送按钮、结果图容器）待真机校准后替换。
+  jimeng_web: {
+    label: "即梦 网页版",
+    urlRe: /jimeng\.jianying\.com/i,
+    noPage: "浏览器里没有打开即梦页面：请先点「启动网页版浏览器」，在 Edge 里登录 jimeng.jianying.com 并进入「图片生成」页面",
+    focus: genericFocusScript,
+    inputMode: "auto",              // 先 CDP 真输入，写不进 DOM 再回退 execCommand
+    inputScript: genericInputScript,
+    readScript: genericReadScript,
+    fileScript: genericFileScript,
+    fileSelector: 'input[data-yobis-upload="1"]',
+    submit: function (expectFiles, timeoutMs) {
+      return genericSubmitScript(expectFiles, timeoutMs, "即梦「图片生成」页面");
+    },
+    mode: function () { return "(function(){return {ok:true};})()"; }
+  },
+  lovart_web: {
+    label: "Lovart 网页版",
+    urlRe: /lovart\.ai/i,
+    noPage: "浏览器里没有打开 Lovart 页面：请先点「启动网页版浏览器」，在 Edge 里登录 lovart.ai 并打开 ChatCanvas（需要能访问海外网络）",
+    focus: genericFocusScript,
+    inputMode: "auto",
+    inputScript: genericInputScript,
+    readScript: genericReadScript,
+    fileScript: genericFileScript,
+    fileSelector: 'input[data-yobis-upload="1"]',
+    submit: function (expectFiles, timeoutMs) {
+      return genericSubmitScript(expectFiles, timeoutMs, "Lovart 的 ChatCanvas 页面");
+    },
+    mode: function () { return "(function(){return {ok:true};})()"; }
   }
 };
 
@@ -3241,6 +3381,20 @@ function runWebChannelMulti(key, names, prompt, count, afterImages) {
         if (cfg.inputMode === "exec" && cfg.inputScript) {
           // 千问 Slate：页面内 execCommand（CDP Input.insertText 写不进 DOM）
           cdpEvaluate(wsUrl, cfg.inputScript(finalText), 15000, goSubmit);
+        } else if (cfg.inputMode === "auto" && cfg.inputScript) {
+          // 通用渠道（即梦 / Lovart）：先走浏览器级真输入，再读 DOM 校验；
+          // 没写进去就回退页面内 execCommand，避免像千问那样静默写空。
+          cdpCommands(wsUrl, [
+            { method: "Input.insertText", params: { text: finalText } }
+          ], 15000, function (typeErr) {
+            if (typeErr) { cdpEvaluate(wsUrl, cfg.inputScript(finalText), 15000, goSubmit); return; }
+            var readScript = cfg.readScript ? cfg.readScript() : "";
+            if (!readScript) { goSubmit(null, null); return; }
+            cdpEvaluate(wsUrl, readScript, 10000, function (readErr, read) {
+              if (!readErr && read && read.ok) { goSubmit(null, null); return; }
+              cdpEvaluate(wsUrl, cfg.inputScript(finalText), 15000, goSubmit);
+            });
+          });
         } else {
           // Gemini Quill / 其他：浏览器级真输入
           cdpCommands(wsUrl, [

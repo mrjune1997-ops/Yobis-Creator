@@ -3,7 +3,7 @@
 Photoshop 图片生成面板：调用本机图片服务或网页版生图渠道，把结果写成
 Photoshop 图层。支持文生图、图生图、参考图、选区贴合与蒙版、AI 分层。
 
-**当前版本：2.7.5**
+**当前版本：2.8.0**
 
 > ⚠️ **请先读许可**：本项目为「源码公开的自定义许可」，**仅限个人非商业
 > 使用，禁止逆向工程与二次开发，永久免费**。它不是 OSI 开源许可证。
@@ -22,13 +22,13 @@ open-source/
 ├── README.md               本文件
 ├── .gitignore              排除一切凭据与二进制
 ├── .github/                Issue / PR 模板
-├── cep/com.yobis.creator/  CEP 面板源码（2.7.5）
+├── cep/com.yobis.creator/  CEP 面板源码（2.8.0）
 │   ├── main.js             面板逻辑、CDP 网页渠道引擎
 │   ├── index.html / style.css
 │   ├── host.jsx            ExtendScript 宿主端
 │   ├── cdp-bridge.ps1      无 Node 时的 PowerShell 桥接
 │   ├── icons/              图标
-│   └── CSXS/manifest.xml   CEP 清单（版本 2.7.5）
+│   └── CSXS/manifest.xml   CEP 清单（版本 2.8.0）
 ├── uxp/                    UXP 插件源码
 ├── tests/                  静态与真机测试（不消耗额度）
 └── docs/
@@ -47,7 +47,7 @@ API Key、`service/data/` 运行数据、历史版本与安装包。
 - 多张参考图（最多 6 张）与拖动排序
 - 选区贴合生成并自动建蒙版、保留软边
 - 1–10 层 AI 分层描述
-- 生图渠道：ChatGPT、火山方舟、阿里云百炼、豆包/千问/Gemini 网页版
+- 生图渠道：ChatGPT、火山方舟、阿里云百炼、豆包/千问/Gemini/即梦/Lovart 网页版
 - 网页版渠道由面板直连浏览器调试端口，登录一次复用登录态
 - 网络检测可识别 Gemini 节点地区不可用、未登录等状态
 
@@ -70,7 +70,7 @@ cd Yobis-Creator
 
 > 本仓库只包含可公开的源码与示例配置，**不含**本机图片服务 EXE、一键安装脚本、
 > 真实账号、Token、Cookie、API Key 或运行数据。需要一键安装包（含服务程序与
-> 启动脚本）时，请向作者获取 `YOBIS-Creator-CEP-v2.7.5-Jerry.zip`。
+> 启动脚本）时，请向作者获取 `YOBIS-Creator-CEP-v2.8.0-Jerry.zip`。
 
 ---
 
@@ -105,7 +105,7 @@ cd Yobis-Creator
 5. 在 Photoshop 菜单打开：**窗口 → 扩展功能 → YOBIS Creator**  
    英文版为 **Window → Extensions → YOBIS Creator**。
 
-> 如果你拿到的是一键安装包 `YOBIS-Creator-CEP-v2.7.5-Jerry.zip`，解压后双击
+> 如果你拿到的是一键安装包 `YOBIS-Creator-CEP-v2.8.0-Jerry.zip`，解压后双击
 > `install-cep.cmd` 会自动完成复制与注册表开关；随后仍需完全退出 Photoshop 再打开。
 
 ### 方式 B：UXP 源码（可选，需要 Adobe ID）
@@ -144,17 +144,19 @@ ChatGPT、火山方舟、阿里云百炼等 API 渠道需要各自账号或 API 
 面板中某些国产渠道支持直接填写 Key 并写回本机服务；也可以按服务说明修改配置后重启服务。
 配置示例中的 `[app] api_key` / `[app] app_key` 只是示例字段名，不代表真实值。
 
-### 3. 网页版渠道配置（豆包 / 千问 / Gemini）
+### 3. 网页版渠道配置（豆包 / 千问 / Gemini / 即梦 / Lovart）
 
 网页版渠道不走 API Key，靠浏览器登录态：
 
-1. 在 Photoshop 面板选择图片通道：`doubao_web`、`qwen_web` 或 `gemini_web`。
+1. 在 Photoshop 面板选择图片通道：`doubao_web`、`qwen_web`、`gemini_web`、`jimeng_web` 或 `lovart_web`。
 2. 点击 **启动网页版浏览器**。面板会启动带调试端口 `9222` 的独立 Edge 窗口，
    不影响你日常使用的浏览器。
 3. 在弹出的 Edge 里登录对应网站一次：
    - 豆包：`https://www.doubao.com/`
    - 千问：`https://www.qianwen.com/`
    - Gemini：`https://gemini.google.com/app?pli=1`
+   - 即梦：`https://jimeng.jianying.com/`（国内可直连，需进入「图片生成」页面）
+   - Lovart：`https://www.lovart.ai/`（需要能访问海外网络，需打开 ChatCanvas）
 4. 之后会话会复用；生成时不要关闭这个调试浏览器窗口。
 
 如果没有一键服务，也可以手动启动调试浏览器：
@@ -171,6 +173,11 @@ msedge.exe --remote-debugging-port=9222 --user-data-dir="%LOCALAPPDATA%\YobisCre
 - Gemini 需要能访问 Google 的网络环境。面板 **网络检测** 会识别“当前国家/地区不可用”并提示切换节点。
 - 千问网页版使用 Slate 编辑器，输入方式与豆包 / Gemini 不同；源码里已做兼容。
 - 参考图上传在千问 / Gemini 页面是动态插入的上传框，第一次使用时按页面提示确认相关条款。
+- 千问带参考图需要账号已开通图生图权益，否则「参考图」按钮为禁用状态，只能用纯文生图。
+- **即梦 / Lovart 目前是「通用自适应」接入，尚未做真机 DOM 校准**：
+  输入框取可见且面积最大的 `contenteditable` / `textarea`，发送按钮按 aria-label 与文本匹配，
+  结果图按「发送前快照 + 协议 + 尺寸 + 占位类」过滤。站点专属选择器待真机校准后替换。
+  Lovart 是 Agent + 画布型产品，结果可能渲染在画布而非 `<img>` 上，若抓不到图需要单独适配。
 
 ### 4. Node 与 PowerShell 桥接
 

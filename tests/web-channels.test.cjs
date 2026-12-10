@@ -23,18 +23,22 @@ function check(name, cond, detail) {
 }
 
 console.log('== 1. 全局配置/版本号 ==');
-check('版本 2.7.5', /var PLUGIN_VERSION = "2\.7\.5"/.test(src));
-check('BUILD 已更新', /var BUILD = "2026-12-07 11:55"/.test(src));
+check('版本 2.8.0', /var PLUGIN_VERSION = "2\.8\.0"/.test(src));
+check('BUILD 已更新', /var BUILD = "2026-12-10 11:10"/.test(src));
 check('index.html 有 qwen_web option',
   /<option value="qwen_web">千问 网页版<\/option>/.test(fs.readFileSync(path.join(__dirname, '../cep/com.yobis.creator/index.html'), 'utf8')));
 check('index.html 有 gemini_web option',
   /<option value="gemini_web">Gemini 网页版<\/option>/.test(fs.readFileSync(path.join(__dirname, '../cep/com.yobis.creator/index.html'), 'utf8')));
+check('index.html 有 jimeng_web option',
+  /<option value="jimeng_web">即梦 网页版<\/option>/.test(fs.readFileSync(path.join(__dirname, '../cep/com.yobis.creator/index.html'), 'utf8')));
+check('index.html 有 lovart_web option',
+  /<option value="lovart_web">Lovart 网页版<\/option>/.test(fs.readFileSync(path.join(__dirname, '../cep/com.yobis.creator/index.html'), 'utf8')));
 
-console.log('\n== 2. isWebChannel 覆盖三个网页版渠道 ==');
+console.log('\n== 2. isWebChannel 覆盖五个网页版渠道 ==');
 const sandbox = { document: {}, window: {}, console };
 vm.runInNewContext(grab('isWebChannel') +
   '\nthis.isWebChannel = isWebChannel;', sandbox);
-['doubao_web', 'qwen_web', 'gemini_web'].forEach(function (name) {
+['doubao_web', 'qwen_web', 'gemini_web', 'jimeng_web', 'lovart_web'].forEach(function (name) {
   check('isWebChannel(' + name + ') = true', sandbox.isWebChannel(name) === true);
 });
 ['chatgpt', 'ark', 'qwen'].forEach(function (name) {
@@ -46,6 +50,8 @@ const box2 = {};
 vm.runInNewContext(grab('providerShortLabel') + '\nthis.label = providerShortLabel;', box2);
 check('qwen_web → 千问 网页版', box2.label('qwen_web') === '千问 网页版');
 check('gemini_web → Gemini 网页版', box2.label('gemini_web') === 'Gemini 网页版');
+check('jimeng_web → 即梦 网页版', box2.label('jimeng_web') === '即梦 网页版');
+check('lovart_web → Lovart 网页版', box2.label('lovart_web') === 'Lovart 网页版');
 check('doubao_web 保持原样', box2.label('doubao_web') === '豆包 网页版');
 
 console.log('\n== 4. 页面脚本生成（千问）==');
@@ -89,18 +95,60 @@ check('Gemini 上传入口脚本点击「上传和工具」', /上传和工具/.
 check('Gemini 上传入口用 image accept 选择器', box4.file().indexOf('input[accept*="image/"]') >= 0);
 check('Gemini 不代用户点「同意」条款', /请在浏览器里点一次/.test(box4.file()) && !/find\('同意'\)\.click/.test(box4.file()));
 
+console.log('\n== 5b. 通用自适应脚本（即梦 / Lovart）==');
+const box6 = {};
+vm.runInNewContext(
+  grab('genericFocusScript') + '\n' + grab('genericReadScript') + '\n' + grab('genericInputScript') + '\n' +
+  grab('genericFileScript') + '\n' + grab('genericSubmitScript') +
+  '\nthis.focus = genericFocusScript; this.read = genericReadScript; this.input = genericInputScript; this.file = genericFileScript; this.submit = genericSubmitScript;', box6);
+const gFocus2 = box6.focus();
+const gRead = box6.read();
+const gInput2 = box6.input('测试提示词');
+const gFile = box6.file();
+const gSubmit2 = box6.submit(2, 180000, '即梦「图片生成」页面');
+check('通用聚焦脚本兼容 contenteditable 与 textarea', /contenteditable/.test(gFocus2) && /textarea/.test(gFocus2));
+check('通用读取脚本返回文本', /innerText/.test(gRead) && /textContent/.test(gRead));
+check('通用输入脚本对 textarea 走 value 赋值', /ed\.value=/.test(gInput2) && /dispatchEvent/.test(gInput2));
+check('通用输入脚本对富文本走 execCommand', /execCommand\(.insertText/.test(gInput2));
+check('通用输入脚本注入提示词', /测试提示词/.test(gInput2));
+check('通用上传脚本给目标 input 打标记', /data-yobis-upload/.test(gFile));
+check('通用上传脚本检测入口被禁用', /aria-disabled/.test(gFile) && /禁用/.test(gFile));
+check('通用提交脚本检测未登录', /扫码登录|Sign in/.test(gSubmit2));
+check('通用提交脚本支持 blob/data 结果图', /blob:\|data:image/.test(gSubmit2));
+check('通用提交脚本用 canvas 转 dataURL', /toDataURL\('image\/jpeg'/.test(gSubmit2));
+check('通用提交脚本不把祖先 loading 当占位图', !/closest\('\[class\*="loading"\]/.test(gSubmit2));
+check('通用提交脚本提示页面名', /即梦「图片生成」页面/.test(gSubmit2));
+check('通用提交脚本提示画布型结果需单独适配', /画布/.test(gSubmit2));
+
 console.log('\n== 6. WEB_CHANNELS 注册表结构 ==');
 // 注册表含 function 引用与正则，需要在带 DOM stub 的沙箱中运行两段脚本后取用。
 const box5 = { document: {}, window: {}, console };
 vm.runInNewContext(
   grab('qwenFocusScript') + '\n' + grab('qwenInputScript') + '\n' + grab('qwenFileScript') + '\n' + grab('qwenSubmitScript') + '\n' +
   grab('geminiFocusScript') + '\n' + grab('geminiFileScript') + '\n' + grab('geminiSubmitScript') + '\n' +
+  grab('genericFocusScript') + '\n' + grab('genericReadScript') + '\n' + grab('genericInputScript') + '\n' +
+  grab('genericFileScript') + '\n' + grab('genericSubmitScript') + '\n' +
   grab('isWebChannel') + '\n' +
   src.slice(src.indexOf('var WEB_CHANNELS = {'), src.indexOf('// 通用执行器')) + '\n' +
   '\nthis.WEB = WEB_CHANNELS;', box5);
 const WEB = box5.WEB;
 check('注册表包含 qwen_web', !!WEB.qwen_web);
 check('注册表包含 gemini_web', !!WEB.gemini_web);
+check('注册表包含 jimeng_web', !!WEB.jimeng_web);
+check('注册表包含 lovart_web', !!WEB.lovart_web);
+check('即梦 URL 正则匹配 jimeng.jianying.com', WEB.jimeng_web.urlRe.test('https://jimeng.jianying.com/ai-tool/home'));
+check('即梦 URL 正则不匹配千问', !WEB.jimeng_web.urlRe.test('https://www.qianwen.com/'));
+check('Lovart URL 正则匹配 lovart.ai', WEB.lovart_web.urlRe.test('https://www.lovart.ai/zh'));
+check('Lovart URL 正则不匹配即梦', !WEB.lovart_web.urlRe.test('https://jimeng.jianying.com/'));
+check('新渠道用 auto 输入模式 + readScript', ['jimeng_web', 'lovart_web'].every(function (k) {
+  return WEB[k].inputMode === 'auto' && typeof WEB[k].inputScript === 'function' && typeof WEB[k].readScript === 'function';
+}));
+check('新渠道上传选择器用标记属性', ['jimeng_web', 'lovart_web'].every(function (k) {
+  return /data-yobis-upload/.test(WEB[k].fileSelector);
+}));
+check('新渠道都有 focus/submit/mode', ['jimeng_web', 'lovart_web'].every(function (k) {
+  return typeof WEB[k].focus === 'function' && typeof WEB[k].submit === 'function' && typeof WEB[k].mode === 'function';
+}));
 check('千问 URL 正则匹配 qianwen.com', WEB.qwen_web.urlRe.test('https://www.qianwen.com/'));
 check('千问 URL 正则不匹配豆包', !WEB.qwen_web.urlRe.test('https://www.doubao.com/chat/123'));
 check('Gemini URL 正则匹配 gemini.google.com', WEB.gemini_web.urlRe.test('https://gemini.google.com/app?pli=1'));
@@ -127,9 +175,11 @@ check('cdpSetFiles 对失效 nodeId 自动重试', /Could not find node with giv
 check('downloadImageBase64 支持 dataURL', /var dataMatch = \/\^data:image/.test(src));
 check('抓取最后一张图支持 Gemini blob', /AI 生成/.test(src) && /toDataURL\('image\/jpeg'/.test(src));
 check('通用引擎按 inputMode 分派输入', /cfg\.inputMode === "exec" && cfg\.inputScript/.test(src));
+check('通用引擎支持 auto 输入（真输入后校验回退）', /cfg\.inputMode === "auto" && cfg\.inputScript/.test(src) && /cfg\.readScript/.test(src));
+check('新渠道文案不依赖服务 providers', /即梦网页版：直连浏览器/.test(src) && /Lovart 网页版：直连浏览器/.test(src));
 check('通用引擎先准备上传入口再注入参考图', /cfg\.fileScript \? cfg\.fileScript\(\) : ""/.test(src));
 check('参考图逐张注入', /var one = \[files\[idx\+\+\]\]/.test(src));
-check('新渠道不再用 input.files 判断上传成功', (src.match(/if\(E>0\)await sleep\(1200\);/g) || []).length === 2);
+check('新渠道不再用 input.files 判断上传成功', (src.match(/if\(E>0\)await sleep\(1200\);/g) || []).length === 3);
 
 console.log('\n== 8. 网页版渠道网络检测（面板侧 CDP）==');
 check('存在 runWebChannelNetworkCheck', /function runWebChannelNetworkCheck\(provider, out\)/.test(src));
