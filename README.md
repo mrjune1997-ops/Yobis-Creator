@@ -3,7 +3,7 @@
 Photoshop 图片生成面板：调用本机图片服务或网页版生图渠道，把结果写成
 Photoshop 图层。支持文生图、图生图、参考图、选区贴合与蒙版、AI 分层。
 
-**当前版本：2.9.0**
+**当前版本：2.10.0**
 
 > ⚠️ **请先读许可**：本项目为「源码公开的自定义许可」，**仅限个人非商业
 > 使用，禁止逆向工程与二次开发，永久免费**。它不是 OSI 开源许可证。
@@ -22,13 +22,13 @@ open-source/
 ├── README.md               本文件
 ├── .gitignore              排除一切凭据与二进制
 ├── .github/                Issue / PR 模板
-├── cep/com.yobis.creator/  CEP 面板源码（2.9.0）
+├── cep/com.yobis.creator/  CEP 面板源码（2.10.0）
 │   ├── main.js             面板逻辑、CDP 网页渠道引擎
 │   ├── index.html / style.css
 │   ├── host.jsx            ExtendScript 宿主端
 │   ├── cdp-bridge.ps1      无 Node 时的 PowerShell 桥接
 │   ├── icons/              图标
-│   └── CSXS/manifest.xml   CEP 清单（版本 2.9.0）
+│   └── CSXS/manifest.xml   CEP 清单（版本 2.10.0）
 ├── uxp/                    UXP 插件源码
 ├── tests/                  静态与真机测试（不消耗额度）
 └── docs/
@@ -47,7 +47,7 @@ API Key、`service/data/` 运行数据、历史版本与安装包。
 - 多张参考图（最多 6 张）与拖动排序
 - 选区贴合生成并自动建蒙版、保留软边
 - 1–10 层 AI 分层描述
-- 生图渠道：ChatGPT、火山方舟、阿里云百炼、豆包/千问/Gemini/即梦/Lovart 网页版
+- 生图渠道：ChatGPT、火山方舟、阿里云百炼、豆包/千问/Gemini/即梦/Lovart 网页版、Gemini API（Nano Banana 3）
 - 网页版渠道由面板直连浏览器调试端口，登录一次复用登录态
 - 网络检测可识别 Gemini 节点地区不可用、未登录等状态
 
@@ -70,7 +70,7 @@ cd Yobis-Creator
 
 > 本仓库只包含可公开的源码与示例配置，**不含**本机图片服务 EXE、一键安装脚本、
 > 真实账号、Token、Cookie、API Key 或运行数据。需要一键安装包（含服务程序与
-> 启动脚本）时，请向作者获取 `YOBIS-Creator-CEP-v2.9.0-Jerry.zip`。
+> 启动脚本）时，请向作者获取 `YOBIS-Creator-CEP-v2.10.0-Jerry.zip`。
 
 ---
 
@@ -105,7 +105,7 @@ cd Yobis-Creator
 5. 在 Photoshop 菜单打开：**窗口 → 扩展功能 → YOBIS Creator**  
    英文版为 **Window → Extensions → YOBIS Creator**。
 
-> 如果你拿到的是一键安装包 `YOBIS-Creator-CEP-v2.9.0-Jerry.zip`，解压后双击
+> 如果你拿到的是一键安装包 `YOBIS-Creator-CEP-v2.10.0-Jerry.zip`，解压后双击
 > `install-cep.cmd` 会自动完成复制与注册表开关；随后仍需完全退出 Photoshop 再打开。
 
 ### 方式 B：UXP 源码（可选，需要 Adobe ID）
@@ -179,7 +179,24 @@ msedge.exe --remote-debugging-port=9222 --user-data-dir="%LOCALAPPDATA%\YobisCre
   结果图按「发送前快照 + 协议 + 尺寸 + 占位类」过滤。站点专属选择器待真机校准后替换。
   Lovart 是 Agent + 画布型产品，结果可能渲染在画布而非 `<img>` 上，若抓不到图需要单独适配。
 
-### 4. Node 与 PowerShell 桥接
+### 4. Gemini API 渠道（Nano Banana 3）
+
+面板直连 `generativelanguage.googleapis.com`，**不经过本机服务**（服务端是 EXE，无法新增 provider）。
+
+1. 图片通道选「Gemini API（Nano Banana 3）」。
+2. 在「通道 API Key」里粘贴**付费** API Key（该模型无免费额度），点保存。
+   Key 只写在扩展目录的 `gemini-api.json`，不进仓库、不写服务配置。
+3. 点「测试连接」会只列模型验证 Key 与连通性，不产生生成消耗。
+
+能力：文生图 / 图生图（最多 14 张参考图）、透明 PNG（`background=TRANSPARENT`）、
+分层 PNG（图层分解，`background` 必须 AUTO）、分层 SVG（`task=SVG_LAYERING`，仅置入 PNG 图层）、
+4K / 8K 放大（`task=upscale`，非原生）。请求走浏览器网络栈，自动遵循系统代理；
+需要能访问海外网络。
+
+> ⚠️ 请求与响应字段名按官方文档整理，**尚未真机验证**；全部集中在 `main.js` 的
+> `GEMINI_API.field` 里，真机校准后只改这一处。
+
+### 5. Node 与 PowerShell 桥接
 
 有 Node.js 时，面板直连 CDP；部分 Photoshop 的 CEP 环境不提供 Node，
 此时面板会自动调用扩展目录里的 `cdp-bridge.ps1` 走 PowerShell 桥接。

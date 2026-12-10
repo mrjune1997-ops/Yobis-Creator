@@ -23,8 +23,8 @@ function check(name, cond, detail) {
 }
 
 console.log('== 1. 全局配置/版本号 ==');
-check('版本 2.9.0', /var PLUGIN_VERSION = "2\.9\.0"/.test(src));
-check('BUILD 已更新', /var BUILD = "2026-12-10 11:40"/.test(src));
+check('版本 2.10.0', /var PLUGIN_VERSION = "2\.10\.0"/.test(src));
+check('BUILD 已更新', /var BUILD = "2026-12-10 11:25"/.test(src));
 check('index.html 有 qwen_web option',
   /<option value="qwen_web">千问 网页版<\/option>/.test(fs.readFileSync(path.join(__dirname, '../cep/com.yobis.creator/index.html'), 'utf8')));
 check('index.html 有 gemini_web option',
@@ -110,6 +110,25 @@ check('分层模式不追加透明背景要求', /options\.wantAll \? prompt : w
 check('引擎透传图层尺寸', /afterImages\(null, images, value\.sizes \|\| null\)/.test(src));
 check('分层提示说明 SVG 仅 API 可用', /分层 SVG/.test(src));
 
+console.log('\n== 5d. Gemini API 渠道（Nano Banana 3）==');
+check('index.html 有 gemini_api option',
+  /<option value="gemini_api">/.test(fs.readFileSync(path.join(__dirname, '../cep/com.yobis.creator/index.html'), 'utf8')));
+check('存在 isPanelApiChannel', /function isPanelApiChannel\(name\)/.test(src));
+check('runWebGenerate 分派到 runPanelApiGenerate', /if \(isPanelApiChannel\(provider\)\) \{[\s\S]{0,140}runPanelApiGenerate/.test(src));
+check('Key 只存扩展目录 gemini-api.json', /gemini-api\.json/.test(src) && /function saveGeminiApiConf\(conf\)/.test(src));
+check('请求走浏览器网络栈（遵循系统代理）', /return xhrRequest\(method, url/.test(src));
+check('参考图上限 14 张', /maxRefs: 14/.test(src));
+check('分层用 background=AUTO + image/png + high + 2K',
+  /background: "AUTO"/.test(src) && /mimeType: "image\/png"/.test(src) && /thinking: "high"/.test(src) && /imageSize: "2K"/.test(src));
+check('分层 SVG 用 task 字段', /SVG_LAYERING/.test(src));
+check('解析容错 inlineData / inline_data', /part\.inlineData \|\| part\.inline_data/.test(src));
+check('SVG 单独收集不混进图片', /out\.svgs\.push/.test(src));
+check('PNG 尺寸从文件头读取', /function pngSizeFromBase64/.test(src) && /readUInt32BE\(16\)/.test(src));
+check('未配置 Key 时拦截并提示', /还没有配置 Gemini API Key/.test(src));
+check('网络检测只列模型不消耗额度', /function runGeminiApiCheck\(out\)/.test(src) && /"\/models"/.test(src));
+check('API 分层入口存在', /function runApiNativeLayers\(\)/.test(src) && /isApiLayerProvider\(\)\) \{ runApiNativeLayers\(\); return; \}/.test(src));
+check('Gemini API 标签与说明', /name === "gemini_api"\) return "Gemini API"/.test(src) && /Gemini API（Nano Banana 3）/.test(src));
+
 console.log('\n== 5b. 通用自适应脚本（即梦 / Lovart）==');
 const box6 = {};
 vm.runInNewContext(
@@ -180,7 +199,7 @@ check('Gemini 配置含 fileScript/image 选择器', typeof WEB.gemini_web.fileS
 
 console.log('\n== 7. 入口分派接线 ==');
 check('文生图/工坊改用 runWebGenerate', (src.match(/runWebGenerate\(/g) || []).length >= 4);
-check('isWebChannel 分派条件存在', (src.match(/isWebChannel\(selectedProvider\(\)\)/g) || []).length >= 2);
+check('入口分派条件存在', (src.match(/isPanelTakeoverChannel\(selectedProvider\(\)\)/g) || []).length >= 4);
 check('runWebGenerate 分派到 runWebChannelMulti', /WEB_CHANNELS\[provider\]/.test(src));
 check('保存的 provider 恢复排除网页版', /!isWebChannel\(savedProvider\)/.test(src));
 check('CDP 页面优先级含 qianwen.com', /qianwen\.com/.test(src));

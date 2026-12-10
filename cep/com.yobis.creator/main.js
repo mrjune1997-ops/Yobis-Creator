@@ -13,8 +13,8 @@ function bind(id, event, handler) {
 }
 
 // 每次改动脚本都更新时间，便于确认面板是否真的加载了新代码
-var BUILD = "2026-12-10 11:40";
-var PLUGIN_VERSION = "2.9.0";
+var BUILD = "2026-12-10 11:25";
+var PLUGIN_VERSION = "2.10.0";
 var SESSION_ID = createSessionId();
 var lastCleanup = null;
 var currentXhr = null;
@@ -896,6 +896,7 @@ function runNetworkCheck() {
   var out = $("testResult");
   // 网页版渠道（千问/Gemini）由面板直连浏览器检测，不走服务端 /network/check。
   var provider = selectedProvider();
+  if (isPanelApiChannel(provider)) { runGeminiApiCheck(out); return; }
   if (WEB_CHANNELS[provider]) { runWebChannelNetworkCheck(provider, out); return; }
   if (!configKey()) {
     loadPanelConfig(function (error) {
@@ -1035,6 +1036,9 @@ function providerNoteText(list, name) {
   }
   if (name === "lovart_web") {
     return "Lovart 网页版：直连浏览器在 lovart.ai 的 ChatCanvas 完成设计生成（需要能访问海外网络）。请先登录一次 Google 或邮箱账号；Lovart 是 Agent + 画布型产品，结果可能渲染在画布上，若抓不到图需要单独适配。";
+  }
+  if (name === "gemini_api") {
+    return "Gemini API（Nano Banana 3）：面板直连 generativelanguage.googleapis.com，不经过本机服务。需要在下方粘贴付费 API Key（无免费额度）并保存到本地；支持透明 PNG、分层 PNG、分层 SVG 与 4K/8K 放大。";
   }
   if (!info) return "无法识别当前通道，请重新选择。";
   if (name === "chatgpt") {
@@ -1201,6 +1205,19 @@ function saveProviderKey() {
   if (name === "chatgpt") { log("ChatGPT 通道使用账号同步，不需要 API Key", "err"); return; }
   var key = $("providerKey").value.replace(/^\s+|\s+$/g, "");
   if (!key) { log("请先粘贴该通道的 API Key", "err"); return; }
+  if (isPanelApiChannel(name)) {
+    // Gemini API 的 Key 只写扩展目录的 gemini-api.json，不写本机服务配置、不进仓库。
+    try {
+      var conf = loadGeminiApiConf();
+      conf.apiKey = key;
+      saveGeminiApiConf(conf);
+      $("providerKey").value = "";
+      log("已保存 Gemini API Key 到本地（" + geminiApiConfPath() + "）", "ok");
+    } catch (saveError) {
+      log("保存 Gemini API Key 失败 · " + saveError.message, "err");
+    }
+    return;
+  }
   if (!configKey()) { log("本机服务密钥尚未读取，请先点「测试连接」", "err"); return; }
   var started = new Date().getTime();
   xhrJson("POST", serviceUrl("/providers/key", false), { "Content-Type": "text/plain" },
@@ -1216,6 +1233,10 @@ function saveProviderKey() {
 function channelBlockedReason() {
   var name = selectedProvider();
   if (name === "chatgpt") return "";
+  // Gemini API 由面板自管 Key，不依赖本机服务的通道能力，必须在服务检查之前判。
+  if (isPanelApiChannel(name)) {
+    return geminiApiKey() ? "" : "还没有配置 Gemini API Key：请在下方粘贴并保存";
+  }
   // 服务没有通道能力时，provider 参数会被忽略，出图会静默走 ChatGPT。
   if (serviceMissing("providers")) return outdatedServiceHint();
   for (var i = 0; i < lastProviders.length; i++) {
@@ -1554,6 +1575,7 @@ function providerShortLabel(name) {
   if (name === "gemini_web") return "Gemini 网页版";
   if (name === "jimeng_web") return "即梦 网页版";
   if (name === "lovart_web") return "Lovart 网页版";
+  if (name === "gemini_api") return "Gemini API";
   if (name === "chatgpt") return "ChatGPT";
   return name || "未知";
 }
@@ -3452,9 +3474,240 @@ function runWebChannelMulti(key, names, prompt, count, afterImages, opts) {
   });
 }
 
+/* ==================== Gemini API 渠道（Nano Banana 3） ====================
+   面板直连 Gemini API，不经过本机服务（服务端是 EXE 无源码，无法新增 provider）。
+   API Key 只写在扩展目录的 gemini-api.json 里：不进仓库、不进服务配置。
+   ⚠️ 请求/响应字段名按官方文档整理，尚未真机验证；全部集中在 GEMINI_API.field，
+   真机校准后只改这一处。请求走 xhrRequest（浏览器网络栈），自动遵循系统代理，
+   避免 Node 直连在需要代理时失败。 */
+
+var GEMINI_API = {
+  base: "https://generativelanguage.googleapis.com/v1beta",
+  model: "gemini-nano-banana-3",
+  confFile: "gemini-api.json",
+  maxRefs: 14,          // 官方：最多 14 张参考图
+  // 官方文档要点：图层分解靠提示词，background 必须留空或 AUTO（设 TRANSPARENT
+  // 会让第 0 层背景板也透明）；分层 SVG 用 imageConfig.task = "SVG_LAYERING"；
+  // 放大用 task = "upscale"（仅图像输入，加文本会 400）。
+  field: {
+    contents: "contents",
+    generationConfig: "generationConfig",
+    imageConfig: "imageConfig",
+    imageOutputOptions: "imageOutputOptions",
+    mimeType: "mimeType",
+    background: "background",
+    task: "task",
+    imageSize: "imageSize",
+    aspectRatio: "aspectRatio",
+    thinkingLevel: "thinkingLevel"
+  }
+};
+
+function isPanelApiChannel(name) {
+  return name === "gemini_api";
+}
+
+// 入口分派用：网页版走 CDP，Gemini API 走面板直连，两者都不经过本机服务出图。
+function isPanelTakeoverChannel(name) {
+  return isWebChannel(name) || isPanelApiChannel(name);
+}
+
+function geminiApiConfPath() {
+  return extensionDirPath() + "\\" + GEMINI_API.confFile;
+}
+
+// 读本地配置；文件不存在或损坏时返回空 Key，不抛错（首次使用属正常情况）。
+function loadGeminiApiConf() {
+  var conf = { apiKey: "", model: GEMINI_API.model };
+  var path = geminiApiConfPath();
+  try {
+    var raw = null;
+    if (hasNode) {
+      var fs = nodeRequire("fs");
+      if (fs.existsSync(path)) raw = JSON.parse(fs.readFileSync(path, "utf8"));
+    } else if (window.cep && window.cep.fs && typeof window.cep.fs.readFile === "function") {
+      var read = window.cep.fs.readFile(path, window.cep.encoding.UTF8);
+      if (read && read.err === 0 && read.data) raw = JSON.parse(String(read.data));
+    }
+    if (raw && typeof raw === "object") {
+      if (raw.apiKey) conf.apiKey = String(raw.apiKey);
+      if (raw.model) conf.model = String(raw.model);
+    }
+  } catch (e) {}
+  return conf;
+}
+
+function saveGeminiApiConf(conf) {
+  var path = geminiApiConfPath();
+  var payload = JSON.stringify({
+    apiKey: String(conf.apiKey || ""),
+    model: String(conf.model || GEMINI_API.model)
+  }, null, 2);
+  if (hasNode) {
+    nodeRequire("fs").writeFileSync(path, payload, "utf8");
+    return true;
+  }
+  if (window.cep && window.cep.fs && typeof window.cep.fs.writeFile === "function") {
+    var res = window.cep.fs.writeFile(path, payload, window.cep.encoding.UTF8);
+    if (res && res.err === 0) return true;
+  }
+  throw new Error("写入 Gemini API 配置失败（扩展目录不可写）");
+}
+
+function geminiApiKey() {
+  return loadGeminiApiConf().apiKey;
+}
+
+// 统一请求入口：Key 放查询串（避免自定义头触发额外预检），走浏览器网络栈。
+function geminiApiRequest(method, path, body, done) {
+  var key = geminiApiKey();
+  if (!key) { done(new Error("还没有配置 Gemini API Key：请在「通道 API Key」里粘贴并保存")); return null; }
+  var url = GEMINI_API.base + path + (path.indexOf("?") >= 0 ? "&" : "?") + "key=" + encodeURIComponent(key);
+  return xhrRequest(method, url, { "Content-Type": "application/json" }, body, function (err, data) {
+    if (err) { done(err); return; }
+    if (data && data.error) {
+      done(new Error("Gemini API 返回错误：" + (data.error.message || JSON.stringify(data.error))));
+      return;
+    }
+    done(null, data);
+  });
+}
+
+// 容错解析：字段名可能是 inlineData / inline_data，mimeType / mime_type，
+// 一次响应里可能同时有图片、SVG 与文本说明。
+function geminiApiParse(data) {
+  var out = { images: [], svgs: [], texts: [] };
+  var cands = (data && data.candidates) || [];
+  for (var c = 0; c < cands.length; c++) {
+    var parts = (cands[c] && cands[c].content && cands[c].content.parts) || [];
+    for (var p = 0; p < parts.length; p++) {
+      var part = parts[p] || {};
+      var inline = part.inlineData || part.inline_data;
+      if (inline && inline.data) {
+        var mime = String(inline.mimeType || inline.mime_type || "");
+        if (/svg/i.test(mime)) out.svgs.push(inline.data);
+        else if (/^image\//i.test(mime)) out.images.push(inline.data);
+        continue;
+      }
+      if (typeof part.text === "string" && part.text) out.texts.push(part.text);
+    }
+  }
+  return out;
+}
+
+// 从 PNG 头读真实尺寸：API 不返回尺寸，而分层置入必须知道画布大小。
+function pngSizeFromBase64(b64) {
+  try {
+    if (typeof Buffer === "undefined") return null;
+    var head = Buffer.from(String(b64).slice(0, 64), "base64");
+    if (head.length < 24 || head.readUInt32BE(0) !== 0x89504e47) return null;
+    return { w: head.readUInt32BE(16), h: head.readUInt32BE(20) };
+  } catch (e) { return null; }
+}
+
+function geminiApiLoadRefs(names, done) {
+  var out = [];
+  var index = 0;
+  function next() {
+    if (index >= names.length) { done(null, out); return; }
+    var name = names[index++];
+    readLocalFileBase64(TEMP_IMAGE_DIR + "/" + name, function (err, b64) {
+      if (err) { done(err); return; }
+      var mime = /\.jpe?g$/i.test(name) ? "image/jpeg" : (/\.webp$/i.test(name) ? "image/webp" : "image/png");
+      out.push({ mimeType: mime, data: b64 });
+      next();
+    });
+  }
+  next();
+}
+
+// opts: prompt / images[{mimeType,data}] / background / task / imageSize / aspectRatio / thinking / mimeType
+function geminiApiGenerate(opts, done) {
+  var F = GEMINI_API.field;
+  var parts = [];
+  if (opts.prompt) parts.push({ text: String(opts.prompt) });
+  var refs = opts.images || [];
+  for (var i = 0; i < refs.length; i++) {
+    parts.push({ inlineData: { mimeType: refs[i].mimeType || "image/png", data: refs[i].data } });
+  }
+  var imageConfig = {};
+  if (opts.background) imageConfig[F.background] = opts.background;
+  if (opts.task) imageConfig[F.task] = opts.task;
+  if (opts.imageSize) imageConfig[F.imageSize] = opts.imageSize;
+  if (opts.aspectRatio) imageConfig[F.aspectRatio] = opts.aspectRatio;
+  var gen = {};
+  gen[F.imageConfig] = imageConfig;
+  if (opts.mimeType) {
+    var outOpts = {};
+    outOpts[F.mimeType] = opts.mimeType;
+    gen[F.imageOutputOptions] = outOpts;
+  }
+  if (opts.thinking) {
+    var th = {};
+    th[F.thinkingLevel] = opts.thinking;
+    gen.thinkingConfig = th;
+  }
+  var body = {};
+  body[F.contents] = [{ role: "user", parts: parts }];
+  body[F.generationConfig] = gen;
+  var model = opts.model || loadGeminiApiConf().model || GEMINI_API.model;
+  return geminiApiRequest("POST", "/models/" + encodeURIComponent(model) + ":generateContent", body, function (err, data) {
+    if (err) { done(err); return; }
+    var parsed = geminiApiParse(data);
+    if (!parsed.images.length && !parsed.svgs.length) {
+      var hint = parsed.texts.length ? "；模型返回文本：" + parsed.texts.join(" ").slice(0, 200) : "";
+      done(new Error("Gemini API 没有返回图片" + hint));
+      return;
+    }
+    done(null, parsed);
+  });
+}
+
+// 文生图 / 图生图 / 参考图入口：与 runWebGenerate 同签名，方便两个入口统一分派。
+function runPanelApiGenerate(names, prompt, count, afterImages) {
+  log(providerShortLabel(selectedProvider()) + " · 面板直连 Gemini API", "ok");
+  geminiApiLoadRefs(names || [], function (refErr, refs) {
+    if (refErr) { afterImages(refErr); return; }
+    if (refs.length > GEMINI_API.maxRefs) {
+      afterImages(new Error("Gemini API 最多支持 " + GEMINI_API.maxRefs + " 张参考图，当前 " + refs.length + " 张"));
+      return;
+    }
+    geminiApiGenerate({ prompt: prompt, images: refs, imageSize: "2K" }, function (err, parsed) {
+      if (err) { afterImages(err); return; }
+      afterImages(null, parsed.images);
+    });
+  });
+}
+
+// 网络检测：只列模型验证 Key 与连通性，不产生任何生成消耗。
+function runGeminiApiCheck(out) {
+  if (out) { out.textContent = "Gemini API 检测中…"; out.className = "test-result"; }
+  if (!geminiApiKey()) {
+    if (out) { out.textContent = "\u2715 还没有配置 Gemini API Key"; out.className = "test-result err"; }
+    return;
+  }
+  geminiApiRequest("GET", "/models", null, function (err, data) {
+    if (err) {
+      if (out) { out.textContent = "\u2715 " + err.message; out.className = "test-result err"; }
+      log("网络 · Gemini API · " + err.message, "err");
+      return;
+    }
+    var models = (data && data.models) || [];
+    var hit = models.filter(function (m) { return String(m.name || "").indexOf("nano-banana") >= 0; });
+    var text = "\u2713 Gemini API 可用 · 共 " + models.length + " 个模型" +
+      (hit.length ? " · 命中 " + hit.length + " 个 nano-banana 模型" : " · 未列出 nano-banana（可能未开通）");
+    if (out) { out.textContent = text; out.className = "test-result ok"; }
+    log("网络 · Gemini API · " + text, "ok");
+  });
+}
+
 // 供文生图 / 工坊两个入口统一分派。
 function runWebGenerate(names, prompt, count, afterImages) {
   var provider = selectedProvider();
+  if (isPanelApiChannel(provider)) {
+    runPanelApiGenerate(names, prompt, count, afterImages);
+    return;
+  }
   log(providerShortLabel(provider) + " · 面板直连浏览器生成", "ok");
   if (provider === "doubao_web") {
     runDoubaoWebMulti(names, prompt, count, afterImages);
@@ -3859,7 +4112,7 @@ function runGenerate() {
 
     if (!refCount) {
       // 网页版渠道（豆包/千问/Gemini）也走面板接管：服务端那条链路在豆包改版后发不出提示词
-      if (isWebChannel(selectedProvider())) {
+      if (isPanelTakeoverChannel(selectedProvider())) {
         runWebGenerate([], finalPrompt, count, afterImages);
         return;
       }
@@ -3873,7 +4126,7 @@ function runGenerate() {
       if (refError) { failJob(refError.message); return; }
       if (!names.length) { failJob("参考图写入失败，请重试"); return; }
       log("使用 " + names.length + " 张参考图生成", "ok");
-      if (names.length && isWebChannel(selectedProvider())) {
+      if (names.length && isPanelTakeoverChannel(selectedProvider())) {
         log(providerShortLabel(selectedProvider()) + " · 面板直连浏览器，按 " + names.length + " 张参考图生成", "ok");
         runWebGenerate(names, finalPrompt, count, afterImages);
         return;
@@ -4341,7 +4594,9 @@ function isWebLayerProvider() {
 function updateLayerModeHint() {
   var hint = $("layerModeHint");
   if (!hint) return;
-  if (isWebLayerProvider()) {
+  if (isApiLayerProvider()) {
+    hint.textContent = "当前为 Gemini API：使用 Nano Banana 3 图层分解（background=AUTO + image/png + high 思考档 + 2K），一次请求返回 3–6 个整画布对齐图层，第 0 层为补全后的不透明背景板。分层 SVG 也会返回，但当前只置入 PNG 图层。";
+  } else if (isWebLayerProvider()) {
     hint.textContent = "当前为 Gemini 网页版：使用 Nano Banana 3 原生图层拆分，一次请求返回整画布对齐的多层（第 0 层为补全后的背景板，其余为带透明的前景层），下方逐层描述不参与。实验性功能：需在调试浏览器里打开 Gemini 的 Images 页面；分层 SVG 与 4K/8K 仅 API 可用。";
   } else if (isNativeLayerProvider()) {
     hint.textContent = "当前为豆包 / 即梦通道：使用原生图层拆分，自动得到「底层 + 命名元素层」并按画布坐标对齐，下方逐层描述不参与。";
@@ -4443,6 +4698,72 @@ function runNativeLayers() {
             setStep("收到 " + layers.length + " 层，开始置入", 0.5);
             placeNativeLayers(layers, snapshot, seq);
           });
+        });
+      });
+    });
+  });
+}
+
+// Gemini API 版分层：走 Nano Banana 3 的图层分解，一次请求返回 3–6 个整画布 PNG。
+// 官方要点：background 必须是 AUTO（设 TRANSPARENT 会让第 0 层背景板也透明）、
+// mimeType 必须 image/png（保 alpha）、思考档 high、尺寸 2K。
+function isApiLayerProvider() {
+  return selectedProvider() === "gemini_api";
+}
+
+function runApiNativeLayers() {
+  if (prepInFlight) { log("正在检查 Photoshop 文档，请稍候…", "busy"); return; }
+  prepInFlight = true;
+  captureTargetDoc(function (docError, snapshot) {
+    prepInFlight = false;
+    if (docError) { log("停止 · " + docError.message, "err"); return; }
+    startJob("AI 分层 · Gemini API 图层拆分");
+    setBusy(true);
+    setStep("读取当前文档合并画面（源图层不修改）", null);
+    var seq = currentJobSeq();
+    jsxCall("YOBIS_exportMergedReference(" + JSON.stringify(snapshot.docId || "") + ")", function (exportError, exported) {
+      if (isJobStale(seq)) return;
+      if (exportError) { failJob(exportError.message); return; }
+      readLocalFileBase64(exported.path, function (readError, base64) {
+        if (isJobStale(seq)) return;
+        deleteLocalFile(exported.path);
+        if (readError) { failJob("读取 Photoshop 原图失败：" + readError.message); return; }
+        setStep("请求 Nano Banana 3 拆分图层（可能 1–5 分钟）", 0.2);
+        geminiApiGenerate({
+          prompt: webLayerPrompt(),
+          images: [{ mimeType: "image/png", data: base64 }],
+          background: "AUTO",
+          mimeType: "image/png",
+          imageSize: "2K",
+          thinking: "high"
+        }, function (layerError, parsed) {
+          if (isJobStale(seq)) return;
+          if (stopRequested) { failJob("已停止，未置入任何图层"); return; }
+          if (layerError) { failJob(layerError.message); return; }
+          if (!parsed.images.length) { failJob("没有拿到任何图层"); return; }
+          setStep("收到 " + parsed.images.length + " 层，开始置入", 0.5);
+          var size = pngSizeFromBase64(parsed.images[0]);
+          var cw = (size && size.w) || snapshot.width;
+          var ch = (size && size.h) || snapshot.height;
+          var layers = [];
+          for (var i = 0; i < parsed.images.length; i++) {
+            layers.push({
+              name: i === 0 ? "背景板（补全）" : "图层 " + i,
+              z_index: i,
+              canvas_width: cw,
+              canvas_height: ch,
+              x: 0,
+              y: 0,
+              width: cw,
+              height: ch,
+              b64_json: parsed.images[i],
+              opaque: i === 0
+            });
+          }
+          if (parsed.svgs.length) {
+            log("另外收到 " + parsed.svgs.length + " 个分层 SVG（文字可编辑），当前只置入 PNG 图层", "ok");
+          }
+          placeNativeLayers(layers, snapshot, seq);
         });
       });
     });
@@ -4582,6 +4903,7 @@ function runLayers() {
   // 网页版分层走 CDP 直连，不依赖本机服务：必须放在 configKey 检查之前，
   // 否则服务没启动时会被「正在连接本机服务」卡住。
   if (isWebLayerProvider()) { runWebNativeLayers(); return; }
+  if (isApiLayerProvider()) { runApiNativeLayers(); return; }
   if (!configKey()) {
     log("正在连接本机服务…", "busy");
     loadPanelConfig(function (configError) {
@@ -5438,7 +5760,7 @@ function runWorkshopGenerate() {
 
     if (!refCount) {
       // 网页版渠道（豆包/千问/Gemini）也走面板接管：服务端那条链路在豆包改版后发不出提示词
-      if (isWebChannel(selectedProvider())) {
+      if (isPanelTakeoverChannel(selectedProvider())) {
         runWebGenerate([], finalPrompt, count, afterImages);
         return;
       }
@@ -5451,7 +5773,7 @@ function runWorkshopGenerate() {
       if (refError) { failJob(refError.message); return; }
       if (!names.length) { failJob("参考图写入失败，请重试"); return; }
       log("工坊 · 使用 " + names.length + " 张参考图生成", "ok");
-      if (names.length && isWebChannel(selectedProvider())) {
+      if (names.length && isPanelTakeoverChannel(selectedProvider())) {
         log(providerShortLabel(selectedProvider()) + " · 面板直连浏览器，按 " + names.length + " 张参考图生成", "ok");
         runWebGenerate(names, finalPrompt, count, afterImages);
         return;
