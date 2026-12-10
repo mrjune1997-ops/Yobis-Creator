@@ -13,8 +13,8 @@ function bind(id, event, handler) {
 }
 
 // 每次改动脚本都更新时间，便于确认面板是否真的加载了新代码
-var BUILD = "2026-12-10 11:35";
-var PLUGIN_VERSION = "2.11.0";
+var BUILD = "2026-12-10 11:50";
+var PLUGIN_VERSION = "2.12.0";
 var SESSION_ID = createSessionId();
 var lastCleanup = null;
 var currentXhr = null;
@@ -450,13 +450,82 @@ function applyTierLimit(maxEdge) {
   if (typeof wsRefreshSizeSummary === "function") wsRefreshSizeSummary();
 }
 
+// 模型来源：本机服务（EXE）只认识 chatgpt / ark / qwen / doubao_web，
+// 对其余渠道一律返回 400/502。旧实现遇到错误直接 return，下拉框会残留上一个渠道
+// （通常是 GPT）的模型，看起来就像「假的模型」。
+function channelModelSource(name) {
+  if (name === "gemini_api") return "panel-api";
+  if (isWebChannel(name)) return "web";
+  return "service";
+}
+
+// 网页渠道的模型由网站决定：面板读不到，也不该替它选。这里只做说明，不编造模型名。
+function webModelNote(name) {
+  if (name === "gemini_web") {
+    return "Gemini 网页版：模型由网页决定（当前为 Nano Banana 3 时代，在网页 Images 页面选择）。面板不能切换模型，如需指定请在网页里选。";
+  }
+  if (name === "doubao_web") {
+    return "豆包网页版：模型由网页决定，面板不能切换；如需指定请在网页里选择。";
+  }
+  if (name === "qwen_web") {
+    return "千问网页版：模型由网页决定，面板不能切换；如需指定请在网页里选择。";
+  }
+  if (name === "jimeng_web") {
+    return "即梦网页版：模型由网页决定（在图片生成页切换模型与比例），面板不能切换。";
+  }
+  if (name === "lovart_web") {
+    return "Lovart 网页版：由 Agent 自动选择模型，面板不能切换。";
+  }
+  return "网页版渠道：模型由网站决定，面板不能切换。";
+}
+
+// 网页渠道 / Gemini API 的模型栏由面板直接渲染，不请求本机服务。
+function renderPanelModels(select, provider, source) {
+  while (select.firstChild) select.removeChild(select.firstChild);
+  var option = document.createElement("option");
+  if (source === "panel-api") {
+    var conf = loadGeminiApiConf();
+    var model = conf.model || GEMINI_API.model;
+    option.value = model;
+    option.textContent = model;
+    select.appendChild(option);
+    select.disabled = true;
+    lastModels = [{ id: model, name: model }];
+    applyTierLimit(4096);
+    $("modelNote").textContent = "Gemini API 使用本地配置的模型 " + model +
+      "（在扩展目录 gemini-api.json 里改 model 字段）。";
+    return;
+  }
+  option.value = "";
+  option.textContent = "网页端当前模型（由网站决定）";
+  select.appendChild(option);
+  select.disabled = true;
+  lastModels = [];
+  applyTierLimit(4096);
+  $("modelNote").textContent = webModelNote(provider);
+}
+
 function refreshModels() {
   var select = $("modelSelect");
-  if (!select || !configKey()) return;
+  if (!select) return;
   var provider = selectedProvider();
+  var source = channelModelSource(provider);
+  // 网页渠道与 Gemini API 不走本机服务：服务不认识它们，会返回 400/502。
+  if (source !== "service") { renderPanelModels(select, provider, source); return; }
+  if (!configKey()) return;
+  select.disabled = false;
   xhrJson("GET", serviceUrl("/providers/models", false) + "&provider=" + encodeURIComponent(provider), {}, null, function (err, data) {
     if (err || !data || !data.models) {
-      $("modelNote").textContent = "暂时无法读取模型列表，将使用通道默认模型。";
+      // 必须清空：否则下拉框会残留上一个渠道的模型，看起来像「假模型」。
+      while (select.firstChild) select.removeChild(select.firstChild);
+      var empty = document.createElement("option");
+      empty.value = "";
+      empty.textContent = "通道默认模型";
+      select.appendChild(empty);
+      lastModels = [];
+      applyTierLimit(4096);
+      $("modelNote").textContent = "暂时无法读取该通道的模型列表（" +
+        (err ? err.message : "服务未返回模型") + "），将使用通道默认模型。";
       return;
     }
     var saved = null;

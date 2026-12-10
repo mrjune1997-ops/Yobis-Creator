@@ -23,8 +23,8 @@ function check(name, cond, detail) {
 }
 
 console.log('== 1. 全局配置/版本号 ==');
-check('版本 2.11.0', /var PLUGIN_VERSION = "2\.11\.0"/.test(src));
-check('BUILD 已更新', /var BUILD = "2026-12-10 11:35"/.test(src));
+check('版本 2.12.0', /var PLUGIN_VERSION = "2\.12\.0"/.test(src));
+check('BUILD 已更新', /var BUILD = "2026-12-10 11:50"/.test(src));
 check('index.html 有 qwen_web option',
   /<option value="qwen_web">千问 网页版<\/option>/.test(fs.readFileSync(path.join(__dirname, '../cep/com.yobis.creator/index.html'), 'utf8')));
 check('index.html 有 gemini_web option',
@@ -128,6 +128,19 @@ check('未配置 Key 时拦截并提示', /还没有配置 Gemini API Key/.test(
 check('网络检测只列模型不消耗额度', /function runGeminiApiCheck\(out\)/.test(src) && /"\/models"/.test(src));
 check('API 分层入口存在', /function runApiNativeLayers\(\)/.test(src) && /isApiLayerProvider\(\)\) \{ runApiNativeLayers\(\); return; \}/.test(src));
 check('Gemini API 标签与说明', /name === "gemini_api"\) return "Gemini API"/.test(src) && /Gemini API（Nano Banana 3）/.test(src));
+
+console.log('\n== 5e. 模型栏来源（修复残留假模型）==');
+const box7 = {};
+vm.runInNewContext(grab('isWebChannel') + '\n' + grab('isPanelApiChannel') + '\n' + grab('channelModelSource') +
+  '\nthis.src = channelModelSource;', box7);
+check('chatgpt/ark/qwen 走本机服务', ['chatgpt', 'ark', 'qwen'].every(function (p) { return box7.src(p) === 'service'; }));
+check('网页渠道走面板渲染', ['doubao_web', 'qwen_web', 'gemini_web', 'jimeng_web', 'lovart_web'].every(function (p) { return box7.src(p) === 'web'; }));
+check('gemini_api 走面板 API', box7.src('gemini_api') === 'panel-api');
+check('网页渠道与 Gemini API 不请求服务', /if \(source !== "service"\) \{ renderPanelModels/.test(src));
+check('错误分支必须清空下拉（否则残留上个渠道模型）', /var empty = document\.createElement/.test(src) && /暂时无法读取该通道的模型列表/.test(src));
+check('网页渠道说明不编造模型名', /网页端当前模型（由网站决定）/.test(src) && /function webModelNote\(name\)/.test(src));
+check('Gemini API 显示本地配置模型', /gemini-api\.json 里改 model 字段/.test(src));
+check('模型选择按渠道隔离存储', /"yobis\.cep\.model\." \+ selectedProvider\(\)/.test(src));
 
 console.log('\n== 5b. 通用自适应脚本（即梦 / Lovart）==');
 const box6 = {};
