@@ -13,8 +13,8 @@ function bind(id, event, handler) {
 }
 
 // 每次改动脚本都更新时间，便于确认面板是否真的加载了新代码
-var BUILD = "2026-12-10 11:10";
-var PLUGIN_VERSION = "2.8.0";
+var BUILD = "2026-12-10 11:40";
+var PLUGIN_VERSION = "2.9.0";
 var SESSION_ID = createSessionId();
 var lastCleanup = null;
 var currentXhr = null;
@@ -3130,7 +3130,7 @@ function geminiFileScript() {
   "})()";
 }
 
-function geminiSubmitScript(expectFiles, timeoutMs) {
+function geminiSubmitScript(expectFiles, timeoutMs, asPng) {
   return "(async () => {" +
     "const E=" + Number(expectFiles || 0) + ";" +
     "const T=" + Number(timeoutMs || 180000) + ";" +
@@ -3153,9 +3153,9 @@ function geminiSubmitScript(expectFiles, timeoutMs) {
     "let submitted=false;for(let i=0;i<14;i++){await sleep(600);if(read()!==typed){submitted=true;break;}if(!s){const b2=pick();if(b2){s=b2;b2.click();}}}" +
     "if(!submitted)return {ok:false,error:'提示词没有发出去：请确认 Gemini 输入框已清空'};" +
     "const isResult=i=>{const src=srcOf(i);if(!src||before.has(src))return false;if(!/^(https?:|blob:|data:image\\/)/i.test(src))return false;if(/gstatic|googleusercontent\\.com\\/.*(logo|icon)|avatar/i.test(src))return false;if(/preview-image|small-preview-image/i.test(i.className||''))return false;if(/所上传图片|预览图|lightbox/i.test(i.alt||''))return false;if(i.naturalWidth<256||i.naturalHeight<256)return false;if(/skeleton|placeholder|loading/i.test((i.className||'')+' '+((i.parentElement&&i.parentElement.className)||'')))return false;return true;};" +
-    "const toData=i=>{const src=srcOf(i);if(/^data:image\\//i.test(src))return src;const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const x=c.getContext('2d');x.drawImage(i,0,0);return c.toDataURL('image/jpeg',0.95);};" +
+    "const toData=i=>{const src=srcOf(i);if(/^data:image\\//i.test(src))return src;const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const x=c.getContext('2d');x.drawImage(i,0,0);return c.toDataURL(" + (asPng ? "'image/png'" : "'image/jpeg',0.95") + ");};" +
     "const end=Date.now()+T;let thinking=false;" +
-    "while(Date.now()<end){await sleep(1500);if(/generating|thinking|creating|生成中/.test(txt()))thinking=true;const imgs=Array.prototype.slice.call(document.images).filter(isResult);if(imgs.length){const out=[];for(const im of imgs.slice(-6)){try{out.push(await toData(im));}catch(e){}}if(out.length)return {ok:true,images:out};}if(/couldn't|can't|error|无法生成|内容不合规/.test(txt()))return {ok:false,error:'Gemini 拒绝了这次生成'};}" +
+    "while(Date.now()<end){await sleep(1500);if(/generating|thinking|creating|生成中/.test(txt()))thinking=true;const imgs=Array.prototype.slice.call(document.images).filter(isResult);if(imgs.length){const out=[];const sizes=[];for(const im of imgs.slice(-6)){try{out.push(await toData(im));sizes.push({w:im.naturalWidth,h:im.naturalHeight});}catch(e){}}if(out.length)return {ok:true,images:out,sizes:sizes};}if(/couldn't|can't|error|无法生成|内容不合规/.test(txt()))return {ok:false,error:'Gemini 拒绝了这次生成'};}" +
     "return {ok:false,error:'等待出图超时'+(thinking?'（页面仍在生成，可稍后重试）':'（没有检测到生成动作）')};" +
   "})()";
 }
@@ -3326,8 +3326,11 @@ var WEB_CHANNELS = {
 };
 
 // 通用执行器：与 runDoubaoWebMulti 同构，站点差异全在 cfg 的脚本里。
-function runWebChannelMulti(key, names, prompt, count, afterImages) {
+function runWebChannelMulti(key, names, prompt, count, afterImages, opts) {
   var cfg = WEB_CHANNELS[key];
+  // opts.asPng：分层模式必须用 PNG 保留 alpha（JPEG 会丢透明通道）；
+  // opts.wantAll：分层要把本次返回的图层全部置入，不受张数设置限制。
+  var options = opts || {};
   cdpListPages(function (listErr, pages) {
     if (listErr) { afterImages(listErr); return; }
     var target = null;
@@ -3343,19 +3346,20 @@ function runWebChannelMulti(key, names, prompt, count, afterImages) {
 
     function submit() {
       lastServedProvider = key;
-      cdpEvaluate(wsUrl, cfg.submit(files.length, 180000), 200000, function (evalErr, value) {
+      cdpEvaluate(wsUrl, cfg.submit(files.length, 180000, options.asPng), 200000, function (evalErr, value) {
         if (evalErr) { cleanup(); afterImages(evalErr); return; }
         if (!value || !value.ok || !value.images || !value.images.length) {
           cleanup();
           afterImages(new Error((value && value.error) || cfg.label + "没有返回生成图"));
           return;
         }
-        var want = placeAllEnabled() ? PLACE_ALL_MAX
-          : Math.max(1, Math.min(6, Number(count) || 1));
+        var want = options.wantAll ? PLACE_ALL_MAX
+          : (placeAllEnabled() ? PLACE_ALL_MAX
+          : Math.max(1, Math.min(6, Number(count) || 1)));
         downloadWebImages(value.images.slice(-want), 0, [], function (downErr, images) {
           cleanup();
           if (downErr) { afterImages(downErr); return; }
-          afterImages(null, images);
+          afterImages(null, images, value.sizes || null);
         });
       });
     }
@@ -3368,7 +3372,8 @@ function runWebChannelMulti(key, names, prompt, count, afterImages) {
           afterImages(new Error((focus && focus.error) || "找不到输入框，请确认页面已加载"));
           return;
         }
-        var finalText = withTransparent(prompt);
+        // 分层模式不能追加「透明背景」要求：会干扰图层分解（第 0 层背景板必须不透明）。
+        var finalText = options.wantAll ? prompt : withTransparent(prompt);
         function goSubmit(typeErr, typed) {
           if (typeErr) { cleanup(); afterImages(typeErr); return; }
           if (typed && typed.ok === false) {
@@ -4326,14 +4331,87 @@ function isNativeLayerProvider() {
   return selectedProvider() === "ark";
 }
 
+// Gemini 网页版走 Nano Banana 3 的图层分解：一次请求返回整画布对齐的多层，
+// 第 0 层是补全遮挡后的背景板，其余前景层带透明通道。
+// 分层 SVG（文字可编辑）与 4K/8K 只有 API / Google Flow 才有，网页版拿不到。
+function isWebLayerProvider() {
+  return selectedProvider() === "gemini_web";
+}
+
 function updateLayerModeHint() {
   var hint = $("layerModeHint");
   if (!hint) return;
-  if (isNativeLayerProvider()) {
+  if (isWebLayerProvider()) {
+    hint.textContent = "当前为 Gemini 网页版：使用 Nano Banana 3 原生图层拆分，一次请求返回整画布对齐的多层（第 0 层为补全后的背景板，其余为带透明的前景层），下方逐层描述不参与。实验性功能：需在调试浏览器里打开 Gemini 的 Images 页面；分层 SVG 与 4K/8K 仅 API 可用。";
+  } else if (isNativeLayerProvider()) {
     hint.textContent = "当前为豆包 / 即梦通道：使用原生图层拆分，自动得到「底层 + 命名元素层」并按画布坐标对齐，下方逐层描述不参与。";
   } else {
-    hint.textContent = "当前为 ChatGPT 通道：按下方描述逐层重绘并置入。切到豆包 / 即梦可使用原生图层拆分。";
+    hint.textContent = "当前为 ChatGPT 通道：按下方描述逐层重绘并置入。切到豆包 / 即梦或 Gemini 网页版可使用原生图层拆分。";
   }
+}
+
+// Nano Banana 3 的图层分解靠提示词驱动，没有独立 task 参数（官方文档）。
+// 要求：第 0 层是不透明、补全遮挡后的背景板；其余为可移动前景层与文字层；
+// 所有图层保持与原图相同的画布尺寸与位置对齐。
+function webLayerPrompt() {
+  return "请将这张图片拆分为独立的图层：第 0 层是补全被遮挡区域后的完整背景板（不透明），" +
+    "其余每个可移动的前景主体各占一层，文字单独成层。所有图层必须保持与原图完全相同的画布尺寸与位置对齐，" +
+    "不要裁切、不要缩放、不要改变构图。投影阴影归入对应的前景层。只输出图层，不要输出合并后的成品图。";
+}
+
+// 网页版原生分层：导出 PS 合并画面 → CDP 上传并请求拆分 → 抓回多层 PNG → 复用 placeNativeLayers。
+// 抓图必须用 PNG（JPEG 会丢 alpha）；图层尺寸取页面返回的真实尺寸，再由 placeNativeLayers 换算到文档。
+function runWebNativeLayers() {
+  if (prepInFlight) { log("正在检查 Photoshop 文档，请稍候…", "busy"); return; }
+  prepInFlight = true;
+  captureTargetDoc(function (docError, snapshot) {
+    prepInFlight = false;
+    if (docError) { log("停止 · " + docError.message, "err"); return; }
+    startJob("AI 分层 · Gemini 原生图层拆分");
+    setBusy(true);
+    setStep("读取当前文档合并画面（源图层不修改）", null);
+    var seq = currentJobSeq();
+    jsxCall("YOBIS_exportMergedReference(" + JSON.stringify(snapshot.docId || "") + ")", function (exportError, exported) {
+      if (isJobStale(seq)) return;
+      if (exportError) { failJob(exportError.message); return; }
+      readLocalFileBase64(exported.path, function (readError, base64) {
+        if (isJobStale(seq)) return;
+        deleteLocalFile(exported.path);
+        if (readError) { failJob("读取 Photoshop 原图失败：" + readError.message); return; }
+        setStep("上传原图并请求 Nano Banana 3 拆分图层（可能 1–5 分钟）", 0.2);
+        writeBase64Temp("reference", base64, function (tempError, imageName) {
+          if (isJobStale(seq)) return;
+          if (tempError) { failJob(tempError.message); return; }
+          runWebChannelMulti("gemini_web", [imageName], webLayerPrompt(), 6, function (layerError, images, sizes) {
+            if (isJobStale(seq)) return;
+            if (stopRequested) { failJob("已停止，未置入任何图层"); return; }
+            if (layerError) { failJob(layerError.message); return; }
+            if (!images || !images.length) { failJob("没有拿到任何图层"); return; }
+            setStep("收到 " + images.length + " 层，开始置入", 0.5);
+            var first = sizes && sizes[0] ? sizes[0] : null;
+            var cw = (first && first.w) || snapshot.width;
+            var ch = (first && first.h) || snapshot.height;
+            var layers = [];
+            for (var i = 0; i < images.length; i++) {
+              layers.push({
+                name: i === 0 ? "背景板（补全）" : "图层 " + i,
+                z_index: i,
+                canvas_width: cw,
+                canvas_height: ch,
+                x: 0,
+                y: 0,
+                width: cw,
+                height: ch,
+                b64_json: images[i],
+                opaque: i === 0
+              });
+            }
+            placeNativeLayers(layers, snapshot, seq);
+          }, { asPng: true, wantAll: true });
+        });
+      });
+    });
+  });
 }
 
 // 原生拆分：一次调用拿到「底层 + 命名图层 + 画布坐标」，无需逐层重绘。
@@ -4501,6 +4579,9 @@ function runLayers() {
     return;
   }
   if (jobTimer) { log("已有任务在进行中，先停止或等待完成", "busy"); return; }
+  // 网页版分层走 CDP 直连，不依赖本机服务：必须放在 configKey 检查之前，
+  // 否则服务没启动时会被「正在连接本机服务」卡住。
+  if (isWebLayerProvider()) { runWebNativeLayers(); return; }
   if (!configKey()) {
     log("正在连接本机服务…", "busy");
     loadPanelConfig(function (configError) {

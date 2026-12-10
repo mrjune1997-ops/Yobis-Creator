@@ -23,8 +23,8 @@ function check(name, cond, detail) {
 }
 
 console.log('== 1. 全局配置/版本号 ==');
-check('版本 2.8.0', /var PLUGIN_VERSION = "2\.8\.0"/.test(src));
-check('BUILD 已更新', /var BUILD = "2026-12-10 11:10"/.test(src));
+check('版本 2.9.0', /var PLUGIN_VERSION = "2\.9\.0"/.test(src));
+check('BUILD 已更新', /var BUILD = "2026-12-10 11:40"/.test(src));
 check('index.html 有 qwen_web option',
   /<option value="qwen_web">千问 网页版<\/option>/.test(fs.readFileSync(path.join(__dirname, '../cep/com.yobis.creator/index.html'), 'utf8')));
 check('index.html 有 gemini_web option',
@@ -94,6 +94,21 @@ check('Gemini 结果图上限 6', /slice\(-6\)/.test(gSubmit));
 check('Gemini 上传入口脚本点击「上传和工具」', /上传和工具/.test(box4.file()));
 check('Gemini 上传入口用 image accept 选择器', box4.file().indexOf('input[accept*="image/"]') >= 0);
 check('Gemini 不代用户点「同意」条款', /请在浏览器里点一次/.test(box4.file()) && !/find\('同意'\)\.click/.test(box4.file()));
+const gSubmitPng = box4.submit(1, 180000, true);
+check('Gemini 抓图支持 PNG 导出（分层保 alpha）', /toDataURL\('image\/png'\)/.test(gSubmitPng));
+check('Gemini 抓图返回每层尺寸', /sizes:sizes/.test(gSubmitPng) && /sizes\.push/.test(gSubmitPng));
+check('Gemini 默认仍用 JPEG（普通生图不膨胀）', /toDataURL\('image\/jpeg',0\.95\)/.test(gSubmit));
+
+console.log('\n== 5c. Gemini 原生分层（Nano Banana 3）==');
+check('存在 isWebLayerProvider', /function isWebLayerProvider\(\)/.test(src));
+check('存在 runWebNativeLayers', /function runWebNativeLayers\(\)/.test(src));
+check('分层用 PNG 抓图并全量置入', /asPng: true, wantAll: true/.test(src));
+check('分层提示词要求背景板与对齐', /背景板/.test(src) && /位置对齐/.test(src));
+check('分层复用 placeNativeLayers', /placeNativeLayers\(layers, snapshot, seq\)/.test(src));
+check('分层分支在 configKey 之前', src.indexOf('if (isWebLayerProvider()) { runWebNativeLayers(); return; }') < src.indexOf('if (!configKey())', src.indexOf('function runLayers(')));
+check('分层模式不追加透明背景要求', /options\.wantAll \? prompt : withTransparent\(prompt\)/.test(src));
+check('引擎透传图层尺寸', /afterImages\(null, images, value\.sizes \|\| null\)/.test(src));
+check('分层提示说明 SVG 仅 API 可用', /分层 SVG/.test(src));
 
 console.log('\n== 5b. 通用自适应脚本（即梦 / Lovart）==');
 const box6 = {};
