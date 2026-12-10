@@ -13,8 +13,8 @@ function bind(id, event, handler) {
 }
 
 // 每次改动脚本都更新时间，便于确认面板是否真的加载了新代码
-var BUILD = "2026-12-10 11:55";
-var PLUGIN_VERSION = "2.13.0";
+var BUILD = "2026-12-10 13:20";
+var PLUGIN_VERSION = "2.14.0";
 var SESSION_ID = createSessionId();
 var lastCleanup = null;
 var currentXhr = null;
@@ -657,6 +657,241 @@ function refreshSizeSummary() {
   } catch (error) {
     $("sizeSummary").textContent = error.message;
   }
+  syncSizePad("gen");
+}
+
+// ---------- 尺寸控制点（画布框 + 控制点 + 预设点选） ----------
+// 数据源始终是 <select id="size"> / <select id="wsSize">，控制点只是它的可视化层，
+// 双向绑定：拖控制点写回 select，点预设也写回 select。
+// 这样渠道 / 模型 / 清晰度 / 参考图任一变化只要走一遍 refreshSizeSummary，
+// 控制点位置、预设选中态、像素读数就一定同步——不存在第二份状态可以漂移。
+
+var SIZE_PAD_PRESETS = [
+  { value: "auto", label: "自动" },
+  { value: "ratio:source", label: "原图" },
+  { value: "ratio:1:1", label: "1:1" },
+  { value: "ratio:3:2", label: "3:2" },
+  { value: "ratio:2:3", label: "2:3" },
+  { value: "ratio:3:4", label: "3:4" },
+  { value: "ratio:4:3", label: "4:3" },
+  { value: "ratio:9:16", label: "9:16" },
+  { value: "ratio:16:9", label: "16:9" },
+  { value: "ratio:9:21", label: "9:21" },
+  { value: "ratio:21:9", label: "21:9" }
+];
+
+var SIZE_PAD_HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+
+function sizePadConfig(scope) {
+  if (scope === "ws") {
+    return {
+      size: "wsSize", tier: "wsQualityTier",
+      pxW: "wsPixelWidth", pxH: "wsPixelHeight",
+      rW: "wsRatioWidth", rH: "wsRatioHeight",
+      stage: "wsSizePadStage", box: "wsSizePadBox",
+      presets: "wsSizePadPresets", readout: "wsSizePadReadout",
+      refs: function () { return wsReferences; },
+      tierEdge: function () { return wsActiveTierEdge(); },
+      refresh: function () { wsRefreshSizeSummary(); }
+    };
+  }
+  return {
+    size: "size", tier: "qualityTier",
+    pxW: "pixelWidth", pxH: "pixelHeight",
+    rW: "ratioWidth", rH: "ratioHeight",
+    stage: "sizePadStage", box: "sizePadBox",
+    presets: "sizePadPresets", readout: "sizePadReadout",
+    refs: function () { return genReferences; },
+    tierEdge: function () { return activeTierEdge(); },
+    refresh: function () { refreshSizeSummary(); }
+  };
+}
+
+// 把任意实数比例收敛成小整数比：分子 ≤ 64、分母 ≤ 32，避免拖出 1234:5678 这种没法用的值。
+// 初值也必须落在上限内，否则极端比例（如 1000:3）会因为初值误差最小而永远不收敛。
+function approxRatio(w, h) {
+  if (!(w > 0 && h > 0)) return { w: 1, h: 1 };
+  var target = w / h;
+  var initW = Math.min(64, Math.max(1, Math.round(w)));
+  var initH = Math.min(32, Math.max(1, Math.round(h)));
+  var best = { w: initW, h: initH, err: Math.abs(initW / initH - target) };
+  for (var d = 1; d <= 32; d++) {
+    var n = Math.round(target * d);
+    if (n < 1 || n > 64) continue;
+    var err = Math.abs(n / d - target);
+    if (err < best.err - 1e-9) best = { w: n, h: d, err: err };
+  }
+  var g = gcd(best.w, best.h) || 1;
+  return { w: best.w / g, h: best.h / g };
+}
+
+// 从当前表单状态读出比例；auto 或缺少画布/参考图时返回 null（控制点显示为中性占位）。
+function sizePadRatio(cfg) {
+  var mode = $(cfg.size).value;
+  if (mode === "auto") return null;
+  if (mode === "ratio:source") {
+    var list = cfg.refs();
+    var src = sourceDocRatio || (list.length && list[0].width > 0 ? list[0] : null);
+    if (!src) return null;
+    return { w: src.width, h: src.height };
+  }
+  if (mode.indexOf("ratio:") === 0) {
+    var parts = mode.slice(6).split(":").map(Number);
+    return parts[0] > 0 && parts[1] > 0 ? { w: parts[0], h: parts[1] } : null;
+  }
+  if (mode === "custom-pixels") {
+    var pw = Number($(cfg.pxW).value), ph = Number($(cfg.pxH).value);
+    return pw > 0 && ph > 0 ? { w: pw, h: ph } : null;
+  }
+  if (mode === "custom-ratio") {
+    var rw = Number($(cfg.rW).value), rh = Number($(cfg.rH).value);
+    return rw > 0 && rh > 0 ? { w: rw, h: rh } : null;
+  }
+  return null;
+}
+
+// 唯一同步入口：预览框形状、控制点位置、预设选中态、像素读数一起更新。
+function syncSizePad(scope) {
+  var cfg = sizePadConfig(scope);
+  var stage = $(cfg.stage), box = $(cfg.box);
+  if (!stage || !box) return;
+  var mode = $(cfg.size).value;
+  var ratio = sizePadRatio(cfg);
+
+  var chips = $(cfg.presets) ? $(cfg.presets).querySelectorAll("[data-size-value]") : [];
+  for (var i = 0; i < chips.length; i++) {
+    var on = chips[i].getAttribute("data-size-value") === mode;
+    chips[i].className = "size-chip" + (on ? " on" : "");
+    chips[i].setAttribute("aria-pressed", on ? "true" : "false");
+  }
+
+  var availW = Math.max(24, stage.clientWidth - 28);
+  var availH = Math.max(24, stage.clientHeight - 28);
+  var bw, bh;
+  if (!ratio) {
+    bw = availW * 0.62;
+    bh = availH * 0.62;
+    box.className = "size-pad-box is-auto";
+  } else {
+    var k = Math.min(availW / ratio.w, availH / ratio.h);
+    bw = Math.max(14, ratio.w * k);
+    bh = Math.max(14, ratio.h * k);
+    box.className = "size-pad-box";
+  }
+  box.style.width = Math.round(bw) + "px";
+  box.style.height = Math.round(bh) + "px";
+
+  var readout = $(cfg.readout);
+  if (readout) {
+    if (!ratio) {
+      readout.textContent = mode === "auto" ? "自动尺寸由服务决定" : "等待画布或参考图";
+    } else {
+      var px = "";
+      try {
+        var out = dimensionsForRatio(ratio.w, ratio.h, cfg.tierEdge());
+        px = " · " + out.width + "×" + out.height + " px";
+      } catch (err) { px = ""; }
+      readout.textContent = ratioLabel(ratio.w, ratio.h) + px;
+    }
+  }
+}
+
+// 拖控制点 / 点预设都只写回 select，再走统一刷新，不直接改 DOM 状态。
+function applySizePadRatio(cfg, ratio) {
+  var sel = $(cfg.size);
+  var value = "ratio:" + ratio.w + ":" + ratio.h;
+  var matched = false;
+  for (var i = 0; i < sel.options.length; i++) {
+    if (sel.options[i].value === value) { matched = true; break; }
+  }
+  if (matched) {
+    sel.value = value;
+  } else {
+    sel.value = "custom-ratio";
+    $(cfg.rW).value = String(ratio.w);
+    $(cfg.rH).value = String(ratio.h);
+  }
+  cfg.refresh();
+}
+
+function initSizePad(scope) {
+  var cfg = sizePadConfig(scope);
+  var stage = $(cfg.stage), box = $(cfg.box), presets = $(cfg.presets);
+  if (!stage || !box || !presets || box.getAttribute("data-ready") === "1") return;
+  box.setAttribute("data-ready", "1");
+  box.innerHTML = "";
+  for (var i = 0; i < SIZE_PAD_HANDLES.length; i++) {
+    var handle = document.createElement("span");
+    handle.className = "size-handle";
+    handle.setAttribute("data-handle", SIZE_PAD_HANDLES[i]);
+    handle.title = "拖动调整比例";
+    box.appendChild(handle);
+  }
+
+  presets.innerHTML = "";
+  for (var p = 0; p < SIZE_PAD_PRESETS.length; p++) {
+    (function (preset) {
+      var chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "size-chip";
+      chip.setAttribute("data-size-value", preset.value);
+      chip.textContent = preset.label;
+      chip.addEventListener("click", function () {
+        var sel = $(cfg.size);
+        sel.value = preset.value;
+        // 「原图」要现场量一次画布，别拿上次的旧比例。
+        if (preset.value === "ratio:source" && typeof refreshSourceRatio === "function") {
+          refreshSourceRatio(cfg.refresh);
+        } else {
+          cfg.refresh();
+        }
+      });
+      presets.appendChild(chip);
+    })(SIZE_PAD_PRESETS[p]);
+  }
+
+  var handles = box.querySelectorAll("[data-handle]");
+  for (var h = 0; h < handles.length; h++) {
+    (function (handle) {
+      handle.addEventListener("pointerdown", function (ev) {
+        var ratio = sizePadRatio(cfg);
+        // auto 或缺少画布/参考图时没有比例可调，拖动无意义。
+        if (!ratio) return;
+        ev.preventDefault();
+        var kind = handle.getAttribute("data-handle");
+        var rect = box.getBoundingClientRect();
+        if (!(rect.width > 0 && rect.height > 0)) return;
+        try { handle.setPointerCapture(ev.pointerId); } catch (e) {}
+        var startX = ev.clientX, startY = ev.clientY;
+        var startW = ratio.w, startH = ratio.h;
+        var baseW = rect.width, baseH = rect.height;
+
+        function onMove(mv) {
+          var dx = mv.clientX - startX, dy = mv.clientY - startY;
+          var nw = startW, nh = startH;
+          // 角点同时改宽高，边点只改一个维度。
+          if (kind.indexOf("e") >= 0) nw = startW * (baseW + dx) / baseW;
+          if (kind.indexOf("w") >= 0) nw = startW * (baseW - dx) / baseW;
+          if (kind.indexOf("s") >= 0) nh = startH * (baseH + dy) / baseH;
+          if (kind.indexOf("n") >= 0) nh = startH * (baseH - dy) / baseH;
+          if (!(nw > 0 && nh > 0)) return;
+          applySizePadRatio(cfg, approxRatio(nw, nh));
+        }
+        function onUp() {
+          handle.removeEventListener("pointermove", onMove);
+          handle.removeEventListener("pointerup", onUp);
+          handle.removeEventListener("pointercancel", onUp);
+          try { handle.releasePointerCapture(ev.pointerId); } catch (e2) {}
+        }
+        handle.addEventListener("pointermove", onMove);
+        handle.addEventListener("pointerup", onUp);
+        handle.addEventListener("pointercancel", onUp);
+      });
+    })(handles[h]);
+  }
+
+  syncSizePad(scope);
+  window.addEventListener("resize", function () { syncSizePad(scope); });
 }
 
 // ---------- service ----------
@@ -5788,6 +6023,7 @@ function wsRefreshSizeSummary() {
   } catch (error) {
     $("wsSizeSummary").textContent = error.message;
   }
+  syncSizePad("ws");
 }
 
 function wsRefreshPlaceModeHint() {
@@ -5998,11 +6234,16 @@ function initWorkshop() {
   wsActivePlatformId = wsPlatformById(saved).id;
   renderWorkshopPlatforms();
   setWorkshopPlatform(wsActivePlatformId);
+  initSizePad("ws");
   wsRefreshSizeSummary();
   wsRefreshPlaceModeHint();
   renderWsReferences();
 
-  bind("wsSize", "change", wsRefreshSizeSummary);
+  bind("wsSize", "change", function () {
+    // 选「原图比例」时现场量一次画布，别拿上次的旧比例。
+    if ($("wsSize").value === "ratio:source") refreshSourceRatio(wsRefreshSizeSummary);
+    else wsRefreshSizeSummary();
+  });
   bind("wsQualityTier", "change", wsRefreshSizeSummary);
   bind("wsCount", "change", wsRefreshSizeSummary);
   bind("wsPixelWidth", "input", wsRefreshSizeSummary);
@@ -6070,6 +6311,8 @@ function init() {
   try { savedPlaceAll = window.localStorage.getItem(PLACE_ALL_KEY); } catch (e9) { savedPlaceAll = null; }
   setPlaceAll(savedPlaceAll === "1");
   bindPlaceAllToggles();
+
+  initSizePad("gen");
 
   bind("size", "change", function () {
     // 选「原图比例」时现场量一次画布，别拿上次的旧比例。

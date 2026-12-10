@@ -62,7 +62,7 @@
       <div class="brand"><span class="brand-mark"><img class="brand-logo logo-white" src="icons/yobis-logo-white.png" alt="YOBIS"><img class="brand-logo logo-ink" src="icons/yobis-logo.png" alt="YOBIS"></span><div><h1>Creator</h1><p>Photoshop · AI 图层</p></div></div>
       <div class="header-actions">
         <span id="docPill" class="local-pill"><i></i> 未连接</span>
-        <span id="versionPill" class="local-pill version-pill">v2.13.0</span>
+        <span id="versionPill" class="local-pill version-pill">v2.14.0</span>
         <button id="btnTheme" class="icon-button" type="button" title="切换到浅色玻璃"><svg class="ic"><use href="#i-sun" xlink:href="#i-sun"></use></svg></button>
         <button id="btnReload" class="icon-button" type="button" title="重新加载面板（改动后点这里）"><svg class="ic"><use href="#i-refresh" xlink:href="#i-refresh"></use></svg></button>
       </div>
@@ -167,6 +167,11 @@
       </div>
       <div class="row">
         <label class="toggle-chip" title="服务返回几张就置入几张，不再按上面的「张数」截断（一次最多 8 张）"><input type="checkbox" class="place-all-toggle"><span>返回几张全部置入</span></label>
+      </div>
+      <div class="size-pad">
+        <div id="sizePadStage" class="size-pad-stage"><div id="sizePadBox" class="size-pad-box is-auto"></div></div>
+        <div id="sizePadPresets" class="size-pad-presets"></div>
+        <p id="sizePadReadout" class="size-pad-readout">自动尺寸由服务决定</p>
       </div>
       <div id="customPixels" class="row custom-fields" hidden>
         <div class="field"><label for="pixelWidth"><svg class="ic"><use href="#i-crop" xlink:href="#i-crop"></use></svg>宽 px</label><input id="pixelWidth" type="number" min="1" max="4096" step="1" placeholder="宽"></div>
@@ -305,6 +310,11 @@
         </div>
         <div class="row">
           <label class="toggle-chip" title="服务返回几张就置入几张，不再按上面的「张数」截断（一次最多 8 张）"><input type="checkbox" class="place-all-toggle"><span>返回几张全部置入</span></label>
+        </div>
+        <div class="size-pad">
+          <div id="wsSizePadStage" class="size-pad-stage"><div id="wsSizePadBox" class="size-pad-box is-auto"></div></div>
+          <div id="wsSizePadPresets" class="size-pad-presets"></div>
+          <p id="wsSizePadReadout" class="size-pad-readout">自动尺寸由服务决定</p>
         </div>
         <div id="wsCustomPixels" class="row custom-fields" hidden>
           <div class="field"><label for="wsPixelWidth"><svg class="ic"><use href="#i-crop" xlink:href="#i-crop"></use></svg>宽 px</label><input id="wsPixelWidth" type="number" min="1" max="4096" step="1" placeholder="宽"></div>
